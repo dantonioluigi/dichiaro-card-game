@@ -509,6 +509,22 @@
 <div class="overlay" id="styleOverlay" hidden>
   <div class="dialog wide-dialog scrollable style-sheet">
     <h2 data-i18n="camp.style">Personalizza</h2>
+    <!-- Suoni e vibrazione in cima: nella WebView il volume e' quello dei media e
+         l'app non sa se il telefono e' in silenzioso, quindi l'interruttore sta in vista. -->
+    <div class="style-group feel-group" id="feelGroup">
+      <h3 class="eyebrow" data-i18n="feel.title">Suoni e vibrazione</h3>
+      <div class="btn-row">
+        <button class="ghost feel-toggle active" id="btnSound" type="button" aria-pressed="true">
+          <svg class="feel-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="feel-body" d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path class="feel-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="feel-off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+          <span data-i18n="feel.sound">Suoni</span>
+        </button>
+        <button class="ghost feel-toggle active" id="btnHaptics" type="button" aria-pressed="true">
+          <svg class="feel-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect class="feel-body" x="8" y="4" width="8" height="16" rx="1.6"/><path class="feel-on" d="M5 8.5v7M2.5 10v4M19 8.5v7M21.5 10v4"/><path class="feel-off" d="M4 5l16 14"/></svg>
+          <span data-i18n="feel.haptics">Vibrazione</span>
+        </button>
+      </div>
+      <p class="feel-note" data-i18n="feel.note">Il volume è quello di musica e video. In modalità ufficio è tutto muto.</p>
+    </div>
     <!-- Come ti vedono gli altri: il tavolo, le carte e la targhetta col titolo. -->
     <div class="style-preview" id="stylePreview" aria-hidden="true">
       <div class="preview-cards">
@@ -645,6 +661,7 @@
 <div class="connection" id="connBanner" data-i18n="conn.lost" hidden>Connessione persa — riprovo…</div>
 
 <script src="/static/i18n.js"></script>
+<script src="/static/feel.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

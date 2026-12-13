@@ -101,6 +101,9 @@ jobs:
       - name: la sfida del giorno e' uguale per tutti, si lascia tarare e si gioca al tavolo vero
         run: node site/tests/daily.mjs
 
+      - name: suoni e vibrazione, muti in ufficio e a interruttore spento
+        run: node site/tests/feel.mjs
+
       - name: il sito statico si assembla
         run: python site/build.py
 

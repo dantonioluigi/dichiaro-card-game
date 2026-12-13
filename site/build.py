@@ -261,6 +261,7 @@ def transform_index(html: str, version: str) -> str:
 
     swap('href="/static/style.css"', f'href="style.css?v={version}"')
     swap('<script src="/static/i18n.js"></script>', f'<script src="i18n.js?v={version}"></script>')
+    swap('<script src="/static/feel.js"></script>', f'<script src="feel.js?v={version}"></script>')
 
     # La descrizione del sorgente e quella condivisa devono restare la stessa.
     swap(
@@ -309,7 +310,7 @@ def version_imports(source: str, version: str) -> str:
 
 def main() -> None:
     modules = sorted((SITE / "js").glob("*.js"))
-    version = build_id([WEB / "index.html", WEB / "style.css", WEB / "app.js", WEB / "i18n.js", *modules])
+    version = build_id([WEB / "index.html", WEB / "style.css", WEB / "app.js", WEB / "i18n.js", WEB / "feel.js", *modules])
 
     if DIST.exists():
         shutil.rmtree(DIST)
@@ -321,6 +322,7 @@ def main() -> None:
     # Bodoni Moda e Titillium Web (licenza OFL, in licenze.html): solo da qui, mai da Google.
     shutil.copytree(WEB / "fonts", DIST / "fonts")
     shutil.copy2(WEB / "i18n.js", DIST / "i18n.js")
+    shutil.copy2(WEB / "feel.js", DIST / "feel.js")
 
     for module in modules:
         (DIST / "js" / module.name).write_text(version_imports(module.read_text(), version))

@@ -118,6 +118,8 @@ def test_health_and_index_are_served(client):
     # Le lingue stanno in un file a parte, che app.js si aspetta gia' caricato.
     assert client.get("/static/i18n.js").status_code == 200
     assert page.text.index("/static/i18n.js") < page.text.index("/static/app.js")
+    assert client.get("/static/feel.js").status_code == 200
+    assert page.text.index("/static/feel.js") < page.text.index("/static/app.js")
 
 
 def test_fonts_are_served_and_allowed_by_the_policy(client):

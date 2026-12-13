@@ -110,6 +110,10 @@
     "camp.kind_title": [null, "Title"],
     "camp.kind_felt": [null, "Table"],
     "camp.kind_cards": [null, "Cards"],
+    "feel.title": [null, "Sound and vibration"],
+    "feel.sound": [null, "Sound"],
+    "feel.haptics": [null, "Vibration"],
+    "feel.note": [null, "Volume follows your media volume. Office mode is always silent."],
     "camp.progress": ["{done}/{total} missioni · {stars}/{max} ★", "{done}/{total} missions · {stars}/{max} ★"],
     "camp.chapter": ["Capitolo {n} · {title}", "Chapter {n} · {title}"],
     "camp.chapter_of": ["Capitolo {n} di {total}", "Chapter {n} of {total}"],
@@ -256,6 +260,7 @@
     "card.fuga": ["Fuga", "Escape"],
     "card.fuga_desc": ["non prende mai", "never takes the trick"],
     "card.matto": ["Matto", "Fool"],
+    "card.played_as": ["{name} come {as}", "{name} as {as}"],
     "card.matto_desc": ["vale come Jolly o come Fuga, scegli tu", "counts as a Joker or an Escape, your choice"],
     "rank.jack": ["Fante", "Jack"],
     "rank.queen": ["Donna", "Queen"],
@@ -724,14 +729,20 @@
   const SUIT_SIGNS = { H: "♥\uFE0E", D: "♦\uFE0E", C: "♣\uFE0E", S: "♠\uFE0E" };
   const SPECIAL_NAMES = { J: "card.jolly", F: "card.fuga", M: "card.matto" };
 
-  function cardText(code) {
-    if (code.startsWith("*")) return t(SPECIAL_NAMES[code.charAt(1)]);
+  /* Il Matto vale come Jolly o come Fuga: la frase del motore non lo dice, il
+   * tavolo si' (play.as). Chi lo sa lo passa qui, e il diario lo scrive. */
+  function cardText(code, mattoAs) {
+    if (code.startsWith("*")) {
+      const name = t(SPECIAL_NAMES[code.charAt(1)]);
+      if (code.charAt(1) !== "M" || !(mattoAs === "J" || mattoAs === "F")) return name;
+      return t("card.played_as", { name, as: t(SPECIAL_NAMES[mattoAs]) });
+    }
     return code.slice(0, -1) + SUIT_SIGNS[code.slice(-1)];
   }
 
   /* Le frasi dei motori: in inglese si traducono, in tutte e due le lingue le carte
    * si scrivono per bene. Solo dentro le frasi note: un nome come "AS" resta com'e'. */
-  function translate(text, depth) {
+  function translate(text, depth, mattoAs) {
     const en = current === "en";
     for (const item of COMPILED) {
       const match = item.re.exec(text);
@@ -739,7 +750,7 @@
       const parts = {};
       for (const name of item.names) {
         const value = match.groups[name];
-        if (name === "card") parts[name] = cardText(value);
+        if (name === "card") parts[name] = cardText(value, mattoAs);
         else parts[name] = en && depth < 2 && TRANSLATED_PARTS.has(name) ? translate(value, depth + 1) : value;
       }
       return fill(en ? item.en : item.show, parts, false);
@@ -747,9 +758,10 @@
     return text;
   }
 
-  function engine(text) {
+  /** `mattoAs`: come e' stato giocato il Matto della frase ("J" o "F"), se si sa. */
+  function engine(text, mattoAs) {
     if (typeof text !== "string") return text;
-    return translate(text, 0);
+    return translate(text, 0, mattoAs);
   }
 
   /* --------------------------------------------------------------- la pagina */

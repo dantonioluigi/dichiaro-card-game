@@ -87,6 +87,31 @@ define("requestAnimationFrame", (fn) => setTimeout(fn, 0));
 
 define("I18N", createRequire(import.meta.url)("../../web/i18n.js"));
 
+// Suoni e vibrazione: quello vero (web/feel.js), con un registro di cosa l'app
+// chiede. Qui non c'e' WebAudio, quindi non suona niente: conta la richiesta.
+const FEEL = createRequire(import.meta.url)("../../web/feel.js");
+const cues = [];
+for (const fn of ["play", "buzz"]) {
+  const real = FEEL[fn];
+  FEEL[fn] = (name) => { cues.push(`${fn}:${name}`); return real(name); };
+}
+define("FEEL", FEEL);
+
+/* I suoni "fra poco" (later() in app.js) si catturano invece di aspettarli: con
+ * un'attesa vera scatterebbero anche i timer delle app aperte prima nel test.
+ * Ritorna i ritardi chiesti, in ordine; i suoni intanto sono finiti in `cues`. */
+function catchLater(action) {
+  const real = globalThis.setTimeout;
+  const caught = [];
+  globalThis.setTimeout = (cb, ms, ...args) => {
+    if (String(cb).includes("feel.play")) { caught.push([ms, cb]); return 0; }
+    return real(cb, ms, ...args);
+  };
+  try { action(); } finally { globalThis.setTimeout = real; }
+  caught.sort((a, b) => a[0] - b[0]).forEach(([, cb]) => cb());
+  return caught.map(([ms]) => ms);
+}
+
 // Il trasporto finto: i messaggi dell'app vanno dritti al tavolo, quelli del
 // tavolo dritti all'app.
 const { Table, handleClientMessage, localTable } = await import("../js/room.js");
@@ -200,6 +225,38 @@ delete globalThis.Capacitor;
 await openOnHome();
 check(!updateShown(), "sul sito (senza plugin) e' comparso l'avviso di aggiornamento");
 
+{
+  // Suoni e vibrazione: accesi finche' non si spengono; accendendo si sente com'e'.
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check(same(FEEL.settings(), { sound: true, haptics: true, office: false }), `all'inizio: ${JSON.stringify(FEEL.settings())}`);
+  check(prop("btnHaptics", "hidden") === true, "sul computer (niente vibrazione) c'e' l'interruttore della vibrazione");
+  cues.length = 0;
+  click("btnSound");
+  check(localStore.get("trans.sound") === "0" && FEEL.settings().sound === false && cues.length === 0,
+        `suoni spenti: ${localStore.get("trans.sound")} / ${JSON.stringify(FEEL.settings())} / ${cues}`);
+  // Riaprendo l'app restano spenti.
+  await openOnHome();
+  check(FEEL.settings().sound === false, "riaprendo l'app i suoni spenti si riaccendono");
+  click("btnSound");
+  check(localStore.get("trans.sound") === "1" && FEEL.settings().sound === true && same(cues, ["play:turn"]),
+        `suoni riaccesi: ${localStore.get("trans.sound")} / ${cues}`);
+  // In ufficio tutto muto, finche' ci si resta.
+  click("btnOffice");
+  check(FEEL.settings().office === true, "in modalita' ufficio i suoni non sanno di essere in ufficio");
+  click("btnOffice");
+  check(FEEL.settings().office === false, "uscendo dall'ufficio i suoni restano muti");
+  // Nell'app, col plugin Haptics, c'e' anche la vibrazione.
+  globalThis.Capacitor = { Plugins: { Haptics: { impact: async () => {}, notification: async () => {} } } };
+  await openOnHome();
+  check(prop("btnHaptics", "hidden") === false, "nell'app manca l'interruttore della vibrazione");
+  cues.length = 0;
+  click("btnHaptics");
+  check(localStore.get("trans.haptics") === "0" && FEEL.settings().haptics === false && cues.length === 0, "la vibrazione non si spegne");
+  click("btnHaptics");
+  check(FEEL.settings().haptics === true && same(cues, ["buzz:turn"]), `vibrazione riaccesa: ${cues}`);
+  delete globalThis.Capacitor;
+}
+
 let calls = playSays({ updateAvailability: 1 });
 await openOnHome();
 check(calls.join() === "info" && !updateShown(), "senza aggiornamenti e' comparso l'avviso");
@@ -283,7 +340,9 @@ check(await until(() => prop("screenGame", "hidden") === false), "la partita non
   created.length = 0;
   annaSays({ type: "chat", text: "brutta frase" });
   check(!created.some((s) => String(s.textContent).includes("brutta frase")), "il testo libero e' arrivato al tavolo");
+  cues.length = 0;
   annaSays({ type: "chat", say: "ops", text: "Oops!" });
+  check(cues.includes("play:chat"), `la frase di Anna non si sente: ${cues}`);
   const name = created.find((s) => s.className === "chat-who");
   check(name && name.textContent === "Anna:", "nel diario il nome di Anna non apre il suo riquadro");
   check(created.some((s) => s.textContent === " Ops!"), "la frase di Anna non compare nel diario");
@@ -292,9 +351,11 @@ check(await until(() => prop("screenGame", "hidden") === false), "la partita non
         && created.some((s) => s.textContent === "Ops!"), "la frase di Anna non compare in una nuvoletta");
   // Lo stato arriva di nuovo (una mossa, un rientro): la stessa frase non fa un'altra nuvoletta.
   created.length = 0;
+  cues.length = 0;
   table.broadcast();
   check(!created.some((s) => typeof s.className === "string" && s.className.startsWith("bubble")),
         "la stessa frase rifa' la nuvoletta a ogni stato");
+  check(cues.length === 0, `lo stesso stato una seconda volta suona: ${cues}`);
   name.onclick();
   check(prop("btnExclude", "hidden") === false, "chi ha creato il tavolo non vede «Escludi dal tavolo»");
   check(prop("btnBlock", "textContent") === "Nascondi i suoi messaggi", "manca «Nascondi i suoi messaggi»");
@@ -306,8 +367,10 @@ check(await until(() => prop("screenGame", "hidden") === false), "la partita non
   check(!created.some((s) => s.textContent === " Ops!"), "dopo «Nascondi» il messaggio di Anna si vede ancora");
   check(JSON.parse(localStore.get("trans.blocked") || "[]").includes(annaId), "la scelta di nascondere non resta sul dispositivo");
   check(table.chat.length === 1, "nascondere ha toccato la chat degli altri");
-  // Le sue frasi nuove non fanno piu' nuvolette, qui.
-  await sleep(1050);
+  // Le sue frasi nuove non fanno piu' nuvolette, qui. Il tavolo accetta una frase
+  // al secondo a testa; i timer di Node contano dall'inizio del giro in corso, non
+  // da quando si chiama sleep: un margine largo, se no a volte la frase e' scartata.
+  await sleep(1300);
   created.length = 0;
   annaSays({ type: "chat", say: "grazie" });
   check(table.chat.length === 2 && !created.some((s) => typeof s.className === "string" && s.className.startsWith("bubble")),
@@ -447,6 +510,7 @@ function playFromKeyboard(mine) {
 }
 
 // Si gioca fino in fondo.
+cues.length = 0;
 let sawNewRound = false;
 let keyboardPlayed = false;
 while (!table.game.isOver) {
@@ -468,6 +532,26 @@ while (!table.game.isOver) {
 
 check(keyboardPlayed, "all'umano non e' mai toccato giocare una carta");
 check(await until(() => prop("endOverlay", "hidden") === false), "a fine partita il pannello finale non si vede");
+
+{
+  // Lungo la partita: ogni carta, il turno (con la vibrazione), le prese vinte e
+  // l'esito di ogni round. I suoni della presa partono poco dopo: si aspettano.
+  await sleep(400);
+  const count = (cue) => cues.filter((c) => c === cue).length;
+  const host = table.game.players.findIndex((p) => p.id === table.hostId);
+  const rounds = table.game.results.length;
+  const mineRows = table.game.results.map((r) => r.rows.find((row) => row.player_id === table.hostId));
+  check(count("play:card") > rounds * 3, `carte sentite: ${count("play:card")} in ${rounds} round`);
+  check(count("buzz:turn") >= rounds && count("play:turn") >= 1 && count("play:turn") <= count("buzz:turn"),
+        `turni: ${count("play:turn")} suoni, ${count("buzz:turn")} vibrazioni`);
+  const won = table.game.history.filter((t) => t.winner === host).length;
+  check(won > 0 && count("play:trick") > 0 && count("play:trick") <= won, `prese vinte ${won}, suonate ${count("play:trick")}`);
+  // Qui i round passano prima che la presa lasci il panno: l'esito del round si
+  // prova a parte (partita speciale), qui solo che non suoni piu' del dovuto.
+  check(count("play:hit") <= mineRows.filter((r) => r.delta > 0).length && count("buzz:hit") === count("play:hit")
+        && count("play:miss") <= mineRows.filter((r) => r.delta < 0).length,
+        `esiti dei round: ${count("play:hit")} centrati, ${count("play:miss")} mancati, su ${JSON.stringify(mineRows.map((r) => r.delta))}`);
+}
 check(prop("btnNewGame", "disabled") === false, "chi ha creato il tavolo non puo' tornare alla lobby");
 
 {
@@ -479,6 +563,9 @@ check(prop("btnNewGame", "disabled") === false, "chi ha creato il tavolo non puo
     table.broadcast();
     return created.map((s) => s.textContent).filter((text) => typeof text === "string");
   };
+  // A volte la partita finisce pari da sola: qui serve un vincitore solo (il pareggio e' piu' sotto).
+  const [top, runnerUp] = table.game.standings();
+  if (top.score === runnerUp.score) table.game.players.find((p) => p.id === top.id).score += 1;
   const [first, second] = table.game.standings();
   const best = first.score;
   let lines = diary();
@@ -486,7 +573,10 @@ check(prop("btnNewGame", "disabled") === false, "chi ha creato il tavolo non puo
     `vincitore scritto male: ${prop("endWinner", "textContent")}`);
   check(lines.includes(`Partita finita. Vince ${first.name} con ${best} punti.`),
     `nel diario manca la riga del vincitore: ${lines.filter((l) => l.startsWith("Partita finita")).join(" | ")}`);
-  check(lines.some((l) => / gioca (10|[2-9JQKA])[♥♦♣♠]\uFE0E\.$/.test(l)), "nel diario non c'e' nessuna carta col seme");
+  check(lines.some((l) => / gioca (10|[2-9JQKA])[♣♠]\uFE0E\.$/.test(l)), "nel diario non c'e' nessuna carta col seme");
+  // Cuori e quadri rossi come sulle carte: un <span> intorno al seme, il resto testo.
+  check(created.some((s) => / gioca (10|[2-9JQKA])<span class="red-suit">[♥♦]\uFE0E<\/span>\.$/.test(String(s.innerHTML || ""))),
+        "nel diario cuori e quadri non sono rossi");
   check(!lines.some((l) => / gioca (10|[2-9JQKA])[HDCS]\.$/.test(l)), "nel diario ci sono ancora i codici delle carte");
 
   I18N.toggle();
@@ -764,7 +854,13 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   created.filter((s) => typeof s.className === "string" && s.className.startsWith("camp-mission")).find((c) => String(c.innerHTML).includes("Il gran finale")).onclick();
   click("btnMissionStart");
   check(await until(() => prop("screenGame", "hidden") === false), "il gran finale non parte");
-  campaignHandlers.onMessage({ type: "campaign_result", mission: last.id, goal: true, stars: [true, true], score: 90, margin: 30, won: true });
+  // Con meno animazioni le stelle compaiono insieme: un tintinnio solo (niente premio: era gia' tutto sbloccato).
+  globalThis.matchMedia = (q) => ({ matches: q === "(prefers-reduced-motion: reduce)" });
+  cues.length = 0;
+  catchLater(() => campaignHandlers.onMessage({ type: "campaign_result", mission: last.id, goal: true, stars: [true, true], score: 90, margin: 30, won: true }));
+  delete globalThis.matchMedia;
+  check(JSON.stringify(cues.filter((c) => c === "play:star" || c === "play:unlock")) === '["play:star"]',
+        `esito con meno animazioni: ${cues}`);
   check(prop("campResultOverlay", "hidden") === false && prop("btnCampNext", "hidden") === true && prop("btnCampRetry", "className") === "ghost",
         `dopo il gran finale: prossima nascosta ${prop("btnCampNext", "hidden")}, riprova ${prop("btnCampRetry", "className")}`);
   click("btnCampBack");
@@ -783,7 +879,18 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   created.filter((s) => typeof s.className === "string" && s.className.startsWith("camp-mission")).find((c) => String(c.innerHTML).includes(first.title[0])).onclick();
   click("btnMissionStart");
   check(await until(() => prop("screenGame", "hidden") === false), "la missione della sessantesima stella non parte");
-  campaignHandlers.onMessage({ type: "campaign_result", mission: first.id, goal: true, stars: [true, false], score: 40, margin: 5, won: true });
+  cues.length = 0;
+  let early = [];
+  const delays = catchLater(() => {
+    campaignHandlers.onMessage({ type: "campaign_result", mission: first.id, goal: true, stars: [true, false], score: 40, margin: 5, won: true });
+    early = cues.filter((c) => c === "play:star" || c === "play:unlock");
+  });
+  // Due stelle accese (obiettivo e prima bonus): due tintinnii mentre si accendono, poi il premio.
+  const shine = cues.filter((c) => c === "play:star" || c === "play:unlock");
+  check(early.length === 0 && JSON.stringify(shine) === '["play:star","play:star","play:unlock"]',
+        `esito con due stelle e un premio: subito ${early}, poi ${shine}`);
+  check(delays.length === 3 && delays[0] >= 150 && delays[0] < delays[1] && delays[1] < delays[2],
+        `le stelle suonano tutte insieme o prima di accendersi: ${delays}`);
   check(stars() === 60 && prop("campResultUnlocked", "textContent") === "Carte con le figure",
         `con 60 stelle: ${stars()} / ${prop("campResultUnlocked", "textContent")}`);
   check(String(prop("campResultArt", "innerHTML")).includes('data-style="figure"') && String(prop("campResultArt", "innerHTML")).includes('href="#fig-K"'),
@@ -954,6 +1061,9 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
           "sul tavolo il Matto non dice come e' stato giocato");
     const plays = game.currentTrick.length ? game.currentTrick : (game.lastTrick ? game.lastTrick.plays : []);
     check(plays.some((p) => p.card === "*M1" && p.as === "J"), "il Matto non e' stato giocato come Jolly");
+    // Anche nel diario: «gioca Matto come Jolly», non solo «gioca Matto».
+    check(created.some((e) => typeof e.textContent === "string" && /^.+ gioca Matto come Jolly\.$/.test(e.textContent)),
+          "nel diario il Matto non dice come e' stato giocato");
     check(prop("mattoPanel", "hidden") === true, "dopo la scelta il riquadro del Matto resta aperto");
   }
 
@@ -969,22 +1079,61 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(trumpHint.includes("✦ <b>Briscola diversa</b>: questo round la briscola è") && trumpHint.includes("♠"),
         `sopra la mano con la briscola diversa: ${trumpHint}`);
 
+  // Entrando (o rientrando) a un tavolo lo stato che si trova non suona; poi si'.
+  const waiting = { ...trumpSnap, game: { ...trumpSnap.game, legal_bids: [] } };
+  offlineHandlers.onMessage(waiting);
+  offlineHandlers.onMessage({ type: "welcome", player_id: game.players[me].id, room: "LOCAL", name: "Mario" });
+  cues.length = 0;
+  offlineHandlers.onMessage(trumpSnap);
+  check(cues.length === 0, `entrando al tavolo suona lo stato trovato: ${cues}`);
+  offlineHandlers.onMessage(waiting);
+  offlineHandlers.onMessage(trumpSnap);
+  check(JSON.stringify(cues) === '["play:turn","buzz:turn"]', `il turno che arriva: ${cues}`);
+  // Ridisegnare mentre tocca ancora a te non risuona.
+  offlineHandlers.onMessage(trumpSnap);
+  check(cues.length === 2, `il turno risuona a ogni ridisegno: ${cues}`);
+  // La propria frase in chat non suona (la si e' appena scelta); quella di un altro si'.
+  const said = (chat) => ({ ...trumpSnap, chat });
+  const now = Date.now() / 1000;
+  offlineHandlers.onMessage(said([]));
+  cues.length = 0;
+  offlineHandlers.onMessage(said([{ id: game.players[me].id, name: "Mario", say: "grazie", ts: now + 1 }]));
+  check(!cues.includes("play:chat"), `la propria frase suona: ${cues}`);
+  offlineHandlers.onMessage(said([{ id: game.players[me].id, name: "Mario", say: "grazie", ts: now + 1 },
+    { id: game.players[bot].id, name: "Bot", say: "ops", ts: now + 2 }]));
+  check(cues.includes("play:chat"), `la frase di un altro non suona: ${cues}`);
+
   // Fine round con prima e ultima presa: il premio si vede, e si spiega.
   const snap = table.snapshotFor(game.players[me].id);
   snap.game.phase = "round_over";
+  snap.game.legal_bids = [];
+  snap.game.legal_cards = [];
   snap.game.trick = [];
   snap.game.last_trick = null;
   snap.game.round.modifier = "first_last";
   snap.game.last_result = {
     round: snap.game.round.number,
     rows: [
-      { name: "Mario", bid: 1, tricks: 1, delta: 20, total: 20, bonus: 5 },
-      { name: "Bot", bid: 0, tricks: 1, delta: 1, total: 1, bonus: 0 },
+      { player_id: game.players[me].id, name: "Mario", bid: 1, tricks: 1, delta: 20, total: 20, bonus: 5 },
+      { player_id: game.players[bot].id, name: "Bot", bid: 0, tricks: 1, delta: 1, total: 1, bonus: 0 },
     ],
   };
   created.length = 0;
+  cues.length = 0;
   offlineHandlers.onMessage(snap);
   check(prop("resultOverlay", "hidden") === false, "il riquadro di fine round non compare");
+  // Centrata: il suono e la vibrazione, una volta sola anche se lo stato torna.
+  check(JSON.stringify(cues) === '["play:hit","buzz:hit"]', `fine round centrato: ${cues}`);
+  offlineHandlers.onMessage(snap);
+  check(cues.length === 2, `lo stesso fine round suona di nuovo: ${cues}`);
+  // Mancata, al round dopo: due note che scendono, niente vibrazione.
+  const missed = structuredClone(snap);
+  offlineHandlers.onMessage({ ...trumpSnap, game: { ...trumpSnap.game, legal_bids: [] } });
+  missed.game.last_result.rows[0] = { ...missed.game.last_result.rows[0], tricks: 0, delta: -10, bonus: 0 };
+  cues.length = 0;
+  offlineHandlers.onMessage(missed);
+  check(JSON.stringify(cues) === '["play:miss"]', `fine round mancato: ${cues}`);
+  offlineHandlers.onMessage(snap);
   check(String(prop("resultTitle", "textContent")).endsWith("· Prima e ultima presa"), `titolo del round: ${prop("resultTitle", "textContent")}`);
   check(created.some((e) => String(e.innerHTML).includes('<span class="bonus">★+5</span>')), "nella tabella del round manca il premio");
   check(String(prop("resultHint", "textContent")).startsWith("★ punti della prima e ultima presa"), `nota: ${prop("resultHint", "textContent")}`);

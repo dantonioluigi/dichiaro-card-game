@@ -268,3 +268,19 @@ def test_le_figure_nella_pagina_sono_quelle_del_disegno():
     assert '`<use href="#fig-${rank}"/><use href="#fig-medal-${suit}"/>' in app
     for args in ((), ("--app",)):
         assert block in (build(*args) / "index.html").read_text(encoding="utf-8")
+
+
+def test_suoni_e_vibrazione_viaggiano_con_sito_e_app():
+    # feel.js va caricato prima di app.js, che lo trova gia' pronto in window.FEEL.
+    # La vibrazione nell'app passa dal plugin Haptics: stessa versione nel lock.
+    for args in ((), ("--app",)):
+        dist = build(*args)
+        index = (dist / "index.html").read_text(encoding="utf-8")
+        assert (dist / "feel.js").read_text(encoding="utf-8") == (ROOT / "web" / "feel.js").read_text(encoding="utf-8")
+        assert re.search(r'<script src="feel\.js\?v=[0-9a-f]+"></script>', index)
+        assert index.index("feel.js?v=") < index.index("app.js?v=")
+    package = json.loads((ROOT / "app" / "package.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "app" / "package-lock.json").read_text(encoding="utf-8"))
+    version = package["dependencies"].get("@capacitor/haptics", "")
+    assert re.fullmatch(r"\d+\.\d+\.\d+", version), "versione esatta, come gli altri plugin"
+    assert lock["packages"]["node_modules/@capacitor/haptics"]["version"] == version

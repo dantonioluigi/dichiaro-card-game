@@ -187,7 +187,7 @@ export const MISSIONS = [
     title: ["Prima mano", "First hand"],
     story: [
       "Nonna Pina e Zio Tonino ti fanno sedere al tavolo dei principianti: tre mani brevi per vedere come giochi.",
-      "Granny Pina and Uncle Tonino seat you at the beginners' table: three short hands to see how you play.",
+      "Nonna Pina and Zio Tonino seat you at the beginners' table: three short hands to see how you play.",
     ],
     opponents: CLUB,
     schedule: [[3, N], [2, N], [1, N]],
@@ -252,7 +252,7 @@ export const MISSIONS = [
     title: ["Senza sbagliare", "No slip-ups"],
     story: [
       "Da sette carte a una. Nonna Pina dice che chi centra tre volte di fila ha la mano calda.",
-      "From seven cards down to one. Granny Pina says whoever makes three in a row has a hot hand.",
+      "From seven cards down to one. Nonna Pina says whoever makes three in a row has a hot hand.",
     ],
     opponents: CLUB,
     schedule: [[7, N], [6, N], [5, N], [4, N], [3, N], [2, N], [1, N]],
@@ -550,7 +550,7 @@ export const MISSIONS = [
     title: ["Doppia posta", "Double stakes"],
     story: [
       "Quattro mani in cui chi centra prende il doppio. Il Ragioniere ha già fatto i conti.",
-      "Four hands where whoever makes it scores double. The Accountant has already done the maths.",
+      "Four hands where whoever makes it scores double. Il Ragioniere has already done the maths.",
     ],
     opponents: TOURNAMENT,
     schedule: repeat(4, [5, N]),
@@ -599,10 +599,10 @@ export const MISSIONS = [
   {
     id: "problema-notaio",
     chapter: "maestri",
-    title: ["Il problema del Notaio", "The Notary's problem"],
+    title: ["Il problema del Notaio", "A problem from Il Notaio"],
     story: [
       "Il Notaio ha preparato le carte come un problema di scacchi: a ogni tentativo le stesse mani e le stesse risposte. Trova la strada.",
-      "The Notary has prepared the cards like a chess problem: every attempt has the same hands and the same replies. Find the way.",
+      "Il Notaio has prepared the cards like a chess problem: every attempt has the same hands and the same replies. Find the way.",
     ],
     opponents: [["Il Notaio", "esperto"], ["La Sfinge", "esperto"]],
     schedule: [[5, N], [4, N], [3, N]],
@@ -618,10 +618,10 @@ export const MISSIONS = [
   {
     id: "doppio-gioco",
     chapter: "maestri",
-    title: ["Il doppio gioco del Conte", "The Count's double game"],
+    title: ["Il doppio gioco del Conte", "Il Conte plays double"],
     story: [
       "Il Conte alterna: una mano da centrare, una A PERDERE e un'altra da centrare. Le carte sono sempre quelle: impara il suo gioco.",
-      "The Count switches: a hand to make, a MISÈRE hand and another to make. The cards are always the same: learn his game.",
+      "Il Conte switches: a hand to make, a MISÈRE hand and another to make. The cards are always the same: learn his game.",
     ],
     opponents: [["Il Conte", "esperto"], ["La Sfinge", "esperto"]],
     schedule: [[5, N], [5, M], [5, N]],
@@ -663,10 +663,10 @@ export const MISSIONS = [
   {
     id: "scala-maestro",
     chapter: "maestri",
-    title: ["La scala del Maestro", "The Master's ladder"],
+    title: ["La scala del Maestro", "The ladder of Il Maestro"],
     story: [
       "Una carta, poi due, tre e quattro: il Maestro ha preparato una scala, e ogni gradino va centrato.",
-      "One card, then two, three and four: the Master has built a ladder, and every step must be made.",
+      "One card, then two, three and four: Il Maestro has built a ladder, and every step must be made.",
     ],
     opponents: [["Il Maestro", "esperto"], ["Il Notaio", "esperto"], ["Donna Clelia", "esperto"]],
     schedule: [[1, N], [2, N], [3, N], [4, N]],

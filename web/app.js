@@ -84,6 +84,10 @@
     chatSeen: null,    // l'ora dell'ultimo messaggio gia' visto (null: appena entrati)
     seatPos: {},       // id -> posizione del posto sul tavolo, per le nuvolette
     bubbles: {},       // id -> la nuvoletta che si vede adesso
+    cueLive: false,    // suoni solo per quello che cambia mentre guardi, non entrando
+    cuedRound: false,  // il fine round di cui si e' gia' sentito l'esito
+    mattoAs: {},       // round -> come e' stato giocato il Matto ("J" o "F"), per il diario
+    mattoRound: -1,
   };
 
   // La chat: solo frasi pronte ed emoji. Stessa lista di site/js/chat.js e di
@@ -376,6 +380,7 @@
 
   function handleMessage(msg) {
     // Una missione non e' un tavolo a cui tornare: niente id, segreto o codice salvati.
+    if (msg.type === "welcome") app.cueLive = false;
     if (msg.type === "welcome" && (app.run || app.offline)) { clearBusy(); return; }
     if (msg.type === "campaign_result") {
       if (app.run && msg.mission === app.run.mission) (app.run.daily ? dailyResult : missionResult)(msg);
@@ -423,6 +428,7 @@
     $("btnLeave").hidden = false;
     if (state.screen === "lobby") renderLobby(state);
     else renderGame(state);
+    app.cueLive = true;
   }
 
   // Chi ospita il tavolo fa da arbitro: se il telefono spegne lo schermo la
@@ -731,13 +737,26 @@
     // Sul telefono non ci stanno tutti: il cartellino del tavolo cede il posto.
     $("chipRoom").classList.toggle("spare", !!modText);
 
-    markTurn(myTurnNow(g));
+    // Presa chiusa e turno che arriva: si sentono qui, una volta sola.
+    const held = app.heldSignature;
+    const view = trickView(g);
+    const wonTrick = app.cueLive && app.heldSignature !== held && view.winner !== null && view.winner === me;
+    const mine = myTurnNow(g);
+    const turnStarts = app.cueLive && mine && !app.myTurn;
+    markTurn(mine);
+    // Chi prende la presa apre la prossima: il suono della presa vale anche come turno.
+    if (wonTrick) later("trick", 280);
+    if (turnStarts) {
+      if (!wonTrick) feel.play("turn");
+      feel.buzz("turn");
+    }
     renderSeats(g, me);
     renderChat(state);
     renderTrick(g, me);
     renderCenter(g);
     renderHand(g);
     renderScores(g, me);
+    rememberMatto(g);
     renderLog(g, state.chat);
     renderOverlays(state, g);
     $("btnLastTrick").hidden = !g.last_trick;
@@ -859,6 +878,7 @@
       : null;
 
     const shown = [];
+    let fresh = 0;
     view.plays.forEach((play, n) => {
       const offset = ((play.player - anchor) % total + total) % total;
       const seat = seatPosition(offset, total);
@@ -878,8 +898,10 @@
         el.style.setProperty("--t0", -(now - collectFrom) + "ms");
       }
       area.appendChild(el);
+      if (motion === "") fresh++;
     });
     app.trickShown = shown;
+    if (fresh && app.cueLive) feel.play("card");
   }
 
   function renderCenter(g) {
@@ -1097,6 +1119,57 @@
     app.office = on;
     store.set("office", on ? "1" : "0");
     applyMode();
+    applyFeel();
+  }
+
+  /* ------------------------------------------------ suoni e vibrazione -- */
+
+  // feel.js: suoni sintetizzati e vibrazione. Gli interruttori stanno in
+  // Personalizza; accesi finche' non si spengono, in ufficio sempre muti.
+  const feel = window.FEEL || { play: () => false, buzz: () => false, configure() {}, canVibrate: () => false };
+  const FEEL_KEYS = { sound: "btnSound", haptics: "btnHaptics" };
+
+  function applyFeel() {
+    feel.configure({ sound: store.get("sound") !== "0", haptics: store.get("haptics") !== "0", office: app.office });
+    for (const [key, id] of Object.entries(FEEL_KEYS)) {
+      const on = store.get(key) !== "0";
+      $(id).classList.toggle("active", on);
+      $(id).setAttribute("aria-pressed", String(on));
+    }
+    $("btnHaptics").hidden = !feel.canVibrate();
+  }
+
+  function toggleFeel(key) {
+    const on = store.get(key) === "0";
+    store.set(key, on ? "1" : "0");
+    applyFeel();
+    // Accendendo si sente com'e': e' anche la prova del volume.
+    if (on && key === "sound") feel.play("turn");
+    if (on && key === "haptics") feel.buzz("turn");
+  }
+
+  /** Un suono fra poco: quando la carta e' atterrata o la stella si accende. */
+  function later(name, ms) {
+    setTimeout(() => feel.play(name), ms);
+  }
+
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  // Quando si accendono le stelle dell'esito: i ritardi di .result-stars .lit in style.css.
+  const STAR_AT = [150, 450, 750];
+
+  /** All'esito: un tintinnio per stella mentre si accende, poi il premio. */
+  function cueResult() {
+    const result = app.run && app.run.result;
+    if (!result) return;
+    const lit = [result.goal, ...(result.stars || [])].map((on, i) => (on ? i : -1)).filter((i) => i >= 0 && i < STAR_AT.length);
+    // Con meno animazioni le stelle compaiono insieme: un tintinnio solo.
+    if (reducedMotion()) {
+      if (lit.length) feel.play("star");
+    } else {
+      lit.forEach((i) => later("star", STAR_AT[i] + 150));
+    }
+    if (!$("campResultPrize").hidden) later("unlock", reducedMotion() ? 300 : 950);
   }
 
   function renderScores(g, me) {
@@ -1127,15 +1200,37 @@
   // La riga che il motore scrive a fine partita ("Vince Anna (113 punti)"): nel
   // diario la si riscrive dalla classifica, come nella schermata finale.
   const GAME_OVER_LINE = /^Partita finita\. Vince .*\.$/s;
+  const ROUND_LINE = /^Round (\d+)\/\d+ — /;
+  const RED_SIGN = /[♥♦]\uFE0E/;
+  const RED_SIGNS = /[♥♦]\uFE0E/g;
+
+  /** Come e' stato giocato il Matto in ogni round: il tavolo lo mostra, il diario no. */
+  function rememberMatto(g) {
+    // Una partita nuova riparte dal primo round: quello che si sapeva non vale piu'.
+    if (g.round_index < app.mattoRound) app.mattoAs = {};
+    app.mattoRound = g.round_index;
+    for (const play of [...g.trick, ...(g.last_trick ? g.last_trick.plays : [])]) {
+      if (play.card.startsWith("*M") && play.as) app.mattoAs[g.round.number] = play.as;
+    }
+  }
 
   function renderLog(g, chat) {
     const box = $("log");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     box.innerHTML = "";
     const over = g.phase === "game_over" ? winnerText(g) : "";
+    // Ogni riga sta nel round aperto dall'ultima "Round N/T" sopra di lei; quelle
+    // prima della prima, nel round precedente.
+    const opened = g.log.map((line) => ROUND_LINE.exec(line)).find(Boolean);
+    let round = opened ? Number(opened[1]) - 1 : g.round.number;
     g.log.forEach((line) => {
+      const head = ROUND_LINE.exec(line);
+      if (head) round = Number(head[1]);
       const div = document.createElement("div");
-      div.textContent = over && GAME_OVER_LINE.test(line) ? t("log.game_over", { winner: over }) : tr(line);
+      const text = over && GAME_OVER_LINE.test(line) ? t("log.game_over", { winner: over }) : tr(line, app.mattoAs[round]);
+      // Cuori e quadri rossi, come sulle carte.
+      if (RED_SIGN.test(text)) div.innerHTML = escapeHtml(text).replace(RED_SIGNS, '<span class="red-suit">$&</span>');
+      else div.textContent = text;
       box.appendChild(div);
     });
     const you = app.state ? app.state.you : null;
@@ -1223,6 +1318,13 @@
     // Fine round
     const roundOver = g.phase === "round_over" && !holding;
     $("resultOverlay").hidden = !roundOver;
+    if (g.phase !== "round_over") app.cuedRound = false;
+    else if (roundOver && !app.cuedRound) {
+      app.cuedRound = true;
+      const row = g.last_result && g.players[g.you] && g.last_result.rows.find((r) => r.player_id === g.players[g.you].id);
+      if (row && app.cueLive && row.delta > 0) { feel.play("hit"); feel.buzz("hit"); }
+      else if (row && app.cueLive && row.delta < 0) feel.play("miss");
+    }
     if (roundOver && g.last_result) {
       const modText = modifierText(g.round.modifier);
       $("resultTitle").textContent = modText
@@ -1328,7 +1430,11 @@
     const seen = app.chatSeen;
     app.chatSeen = chat.reduce((max, c) => Math.max(max, c.ts || 0), seen ?? 0);
     if (seen === null) return;
-    chat.filter((c) => c.ts > seen && c.id && !blocked.has(c.id)).forEach(showBubble);
+    const fresh = chat.filter((c) => c.ts > seen && c.id && !blocked.has(c.id));
+    fresh.forEach(showBubble);
+    const g = state.game;
+    const meId = g && g.players && g.players[g.you] ? g.players[g.you].id : app.playerId;
+    if (app.cueLive && fresh.some((c) => c.id !== meId)) feel.play("chat");
   }
 
   function showBubble(c) {
@@ -2030,6 +2136,7 @@
     app.run.result = { ...msg, ...evaluation, unlocked };
     fillMissionResult();
     if (app.state) render();
+    cueResult();
   }
 
   function fillMissionResult() {
@@ -2529,6 +2636,7 @@
     app.run.result = { ...msg, ...evaluation, badge };
     fillMissionResult();
     if (app.state) render();
+    cueResult();
   }
 
   /** Il risultato da condividere: col menu del telefono dove il browser lo permette, se no si copia. */
@@ -2762,6 +2870,7 @@
 
   function wire() {
     applyMode();
+    applyFeel();
     $("playerName").value = app.name;
     $("playerName").addEventListener("input", renderProfile);
     const hash = location.hash.replace("#", "").toUpperCase();
@@ -2825,6 +2934,8 @@
     $("btnStyle").onclick = openStyle;
     $("btnStyle").hidden = !campaignAvailable() || $("screenHome").hidden; // si parte dalla home
     $("btnCloseStyle").onclick = () => { $("styleOverlay").hidden = true; };
+    $("btnSound").onclick = () => toggleFeel("sound");
+    $("btnHaptics").onclick = () => toggleFeel("haptics");
     $("styleOverlay").onclick = (e) => { if (e.target === $("styleOverlay")) $("styleOverlay").hidden = true; };
     $("btnMissionStart").onclick = () => { if (pendingMission) startMission(pendingMission); };
     $("btnMissionCancel").onclick = closeMission;

@@ -113,6 +113,8 @@ const dynamicKeys = new Set();
 for (const m of read("web/app.js").matchAll(/"([a-z_]+\.[a-z_]+)"/g)) {
   if (namespaces.has(m[1].split(".")[0])) dynamicKeys.add(m[1]);
 }
+// Le chiavi che i18n.js usa da se', per le frasi dei motori (il Matto giocato come...).
+for (const m of read("web/i18n.js").matchAll(/\bt\("([a-z_]+\.[a-z_]+)"/g)) dynamicKeys.add(m[1]);
 // "level." + livello: le tre chiavi stanno in index.html e nel codice.
 for (const level of ["facile", "normale", "esperto"]) dynamicKeys.add("level." + level);
 // "say." + id: le frasi della chat.
@@ -244,11 +246,21 @@ eq("A PERDERE · 7 carte", "MISÈRE · 7 cards");
 // Il nome di un giocatore non puo' far scambiare una frase per un'altra.
 eq("Un tipo gioca un bot dichiara 5 gioca 7H.", "Un tipo gioca un bot dichiara 5 plays 7♥\uFE0E.");
 eq("frase mai vista", "frase mai vista");
+// Il Matto col modo in cui e' stato giocato, se chi legge lo sa; le altre carte no.
+const as = (input, how, expected) => check(I18N.engine(input, how) === expected, `${input} (${how}) -> ${I18N.engine(input, how)} (atteso: ${expected})`);
+as("La Sfinge gioca *M1.", "J", "La Sfinge plays Fool as Joker.");
+as("La Sfinge gioca *M1.", "F", "La Sfinge plays Fool as Escape.");
+as("La Sfinge gioca *J1.", "F", "La Sfinge plays Joker.");
+as("La Sfinge gioca 7H.", "J", "La Sfinge plays 7♥\uFE0E.");
+as("La Sfinge gioca *M1.", "X", "La Sfinge plays Fool.");
+as("*M1 gioca 9C.", "J", "*M1 plays 9♣\uFE0E.");
 // In italiano cambiano solo le carte, e solo al loro posto nella frase: un nome
 // che sembra una carta resta com'e'.
 I18N.setLang("it", true);
 eq("AS gioca 9C.", "AS gioca 9♣\uFE0E.");
 eq("Il Conte gioca *M1.", "Il Conte gioca Matto.");
+as("Il Conte gioca *M1.", "J", "Il Conte gioca Matto come Jolly.");
+as("Il Conte gioca *M1.", "F", "Il Conte gioca Matto come Fuga.");
 eq("Presa a 10H.", "Prende 10H.");
 // I nomi con l'articolo: la frase del motore resta, in italiano si legge cosi'.
 eq("Presa a Il Ragioniere.", "Prende Il Ragioniere.");

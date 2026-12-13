@@ -700,6 +700,10 @@ for (const mission of MISSIONS) {
   check(english.length > 100, `troppo pochi testi inglesi trovati: ${english.length}`);
   const wrong = english.filter((text) => ITALIAN.test(text));
   check(!wrong.length, `testi inglesi con parole italiane dei round: ${wrong.join(" | ")}`);
+  // I personaggi si chiamano come al tavolo, anche in inglese: Il Conte, non The Count.
+  const TRANSLATED = /\b(Count|Accountant|Professor|Sphinx|Master|Notary|Granny|Uncle)\b/;
+  const renamed = english.filter((text) => TRANSLATED.test(text));
+  check(!renamed.length, `testi inglesi coi personaggi tradotti: ${renamed.join(" | ")}`);
 }
 
 if (failures.length) {

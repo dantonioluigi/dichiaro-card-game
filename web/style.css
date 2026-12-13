@@ -372,7 +372,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   background: var(--foil); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .55));
 }
-.tagline { order: 1; margin: 0; color: var(--ink-soft); font-family: var(--font-display); font-size: var(--fs-text); }
+.tagline { order: 1; margin: 0; color: var(--ink-soft); font-family: var(--font-display); font-size: var(--fs-text); text-wrap: balance; }
 .home .tagline.small { order: 3; font-family: var(--font); }
 .home .tagline.small.links { order: 4; }
 
@@ -976,6 +976,8 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .log { flex: 1; overflow-y: auto; font-size: var(--fs-small); color: var(--ink-dim); line-height: 1.5; }
 .log div { padding: .1rem 0; border-bottom: 1px solid rgba(255, 255, 255, .04); }
 .log .chat-line { color: var(--ink); }
+/* Nel diario cuori e quadri rossi, come sulle carte. */
+.log .red-suit { color: var(--suit-red); }
 .log .chat-line b { color: var(--gold); }
 /* Il nome di un altro in chat apre il suo riquadro (nascondi, segnala, escludi). */
 .log .chat-who {
@@ -1426,6 +1428,14 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .preview-title { font-size: var(--fs-label); color: var(--gold); letter-spacing: .04em; }
 
 .style-group { text-align: left; }
+/* Suoni e vibrazione: acceso e' il pulsante d'oro, come uno stile scelto; spento,
+   l'icona si barra. */
+.feel-toggle { display: inline-flex; align-items: center; gap: .45rem; min-width: 8rem; }
+.feel-icon { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.feel-icon .feel-body { fill: currentColor; fill-opacity: .18; }
+.feel-toggle[aria-pressed="true"] .feel-off, .feel-toggle[aria-pressed="false"] .feel-on { display: none; }
+.feel-note { margin: .45rem 0 0; color: var(--ink-dim); font-size: var(--fs-small); line-height: 1.4; }
+.feel-group { margin-bottom: .6rem; }
 .style-group .btn-row { flex-wrap: wrap; }
 .style-group .btn-row .ghost { flex: 0 1 auto; }
 /* I tavoli e le carte si scelgono guardandoli. */
@@ -2017,7 +2027,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .style-sheet > * { grid-column: 2; }
   .style-sheet > h2 { grid-column: 1 / -1; }
   .style-sheet .style-preview {
-    grid-column: 1; grid-row: 2 / span 5; align-self: start; position: sticky; top: 0;
+    grid-column: 1; grid-row: 2 / span 6; align-self: start; position: sticky; top: 0;
     height: 150px; margin: .2rem 0 0; border-width: 5px; gap: .5rem;
   }
   .preview-cards .card { --cw: 34px; }

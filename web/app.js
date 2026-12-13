@@ -88,6 +88,8 @@
     cuedRound: false,  // il fine round di cui si e' gia' sentito l'esito
     mattoAs: {},       // round -> come e' stato giocato il Matto ("J" o "F"), per il diario
     mattoRound: -1,
+    stats: null,       // statistiche e traguardi, letti da trans.stats (si rileggono se un'altra scheda li cambia)
+    statsTab: "numbers",
   };
 
   // La chat: solo frasi pronte ed emoji. Stessa lista di site/js/chat.js e di
@@ -426,6 +428,7 @@
     }
     showScreen(state.screen);
     $("btnLeave").hidden = false;
+    if (state.game) trackStats(state);
     if (state.screen === "lobby") renderLobby(state);
     else renderGame(state);
     app.cueLive = true;
@@ -1620,7 +1623,7 @@
   /** Il messaggio breve in basso: neutro per le conferme, rosso per gli errori (kind "error"). */
   function toast(message, kind) {
     const el = $("toast");
-    el.className = kind === "error" ? "toast error" : "toast";
+    el.className = kind === "error" ? "toast error" : kind === "prize" ? "toast prize" : "toast";
     el.textContent = message;
     el.hidden = false;
     clearTimeout(toastTimer);
@@ -1802,6 +1805,7 @@
     app.campChapter = null; // si torna nella campagna dal capitolo della prossima missione
     showScreen("home");
     renderHomeCampaign();
+    renderStatsButton();
   }
 
   /** Il sentiero tratteggiato fra le tappe di un capitolo, in percentuale della sua scatola. */
@@ -2139,6 +2143,7 @@
     fillMissionResult();
     if (app.state) render();
     cueResult();
+    syncStats(true, RESULT_SETTLED_MS);
   }
 
   function fillMissionResult() {
@@ -2639,6 +2644,7 @@
     fillMissionResult();
     if (app.state) render();
     cueResult();
+    syncStats(true, RESULT_SETTLED_MS);
   }
 
   /** Il risultato da condividere: col menu del telefono dove il browser lo permette, se no si copia. */
@@ -2789,7 +2795,7 @@
     }
     if (month === current) {
       return {
-        look: "progress", tier: status.next.tier, share: status.next.have / status.next.need,
+        look: "ongoing", tier: status.next.tier, share: status.next.have / status.next.need,
         caption: t("daily.badge_progress", { have: num(status.next.have), need: num(status.next.need) }),
         detail: monthLine(status),
       };
@@ -2842,7 +2848,8 @@
       btn.type = "button";
       btn.className = `badge-cell ${info.look}` + (month === app.badgeMonth ? " selected" : "");
       // Il mese in corso: un anello che si riempie verso il prossimo distintivo.
-      const ring = info.look === "progress"
+      // "ongoing", non "progress": .progress e' la barra alta 4 px e schiacciava la casella.
+      const ring = info.look === "ongoing"
         ? `<svg class="ring" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="26" pathLength="100" stroke-dasharray="${Math.round(100 * info.share)} 100"/></svg>`
         : "";
       btn.innerHTML = `<span class="disc badge-disc">${ring}${motifSvg(i)}</span>` +
@@ -2858,7 +2865,7 @@
     // Il mese scelto in grande: la medaglia presa, o in rilievo quella che manca.
     const month = app.badgeMonth;
     const info = badgeInfo(progress, month, today);
-    const title = info.tier && info.look !== "progress"
+    const title = info.tier && info.look !== "ongoing"
       ? badgeName(info.tier, month)
       : `${capital(dateParts(`${month}-01`).month)} ${month.slice(0, 4)}`;
     const big = $("badgeBig");
@@ -2866,6 +2873,163 @@
     big.innerHTML = medalSvg(info.tier || "bronzo", month, title);
     $("badgeName").textContent = title;
     $("badgeCaption").textContent = info.detail;
+  }
+
+  /* ------------------------------------------------ statistiche e traguardi -- */
+
+  const statsModule = () => window.TRANS_STATS || null;
+  // Dopo l'esito di una missione: stelle e premio suonano prima, il traguardo dopo.
+  const RESULT_SETTLED_MS = 1400;
+  const STATS_MODE_KEYS = { bots: "stats.mode_bots", friends: "stats.mode_friends", special: "stats.mode_special" };
+  const ACH_GROUPS = [["games", "stats.group_games"], ["rounds", "stats.group_rounds"], ["solo", "stats.group_solo"]];
+
+  /** Quale partita e': nella pagina contro i bot, speciale, campagna, sfida, o online con gli amici. */
+  function statsMode(state) {
+    if (app.run) return app.run.daily ? "daily" : "campaign";
+    if (state.special) return "special";
+    return app.offline ? "bots" : "friends";
+  }
+
+  function loadStats() {
+    const S = statsModule();
+    if (!S) return null;
+    if (!app.stats) app.stats = S.parseStats(store.get("stats", ""));
+    return app.stats;
+  }
+
+  function saveStats(stats) {
+    app.stats = stats;
+    store.set("stats", JSON.stringify(stats));
+  }
+
+  function statsContext() {
+    return { campaign: loadProgress(), daily: loadDaily() };
+  }
+
+  function todayKey() {
+    const D = daily();
+    return D ? D.dateKey() : new Date().toISOString().slice(0, 10);
+  }
+
+  /** Uno stato del tavolo: si conta quello che c'e' di nuovo, e i traguardi arrivati si annunciano. */
+  function trackStats(state) {
+    const S = statsModule();
+    const before = S ? loadStats() : null;
+    if (!before) return;
+    const seen = S.observe(before, state, statsMode(state));
+    if (seen === before) return;
+    const { stats, fresh } = S.unlock(seen, statsContext(), todayKey());
+    saveStats(stats);
+    announce(fresh);
+  }
+
+  /** I traguardi che vengono dai progressi di campagna e sfida: dopo un esito, e all'avvio in silenzio. */
+  function syncStats(loud, delay = 0) {
+    const S = statsModule();
+    const before = loadStats();
+    if (!before) return;
+    const { stats, fresh } = S.unlock(before, statsContext(), todayKey());
+    if (fresh.length) saveStats(stats);
+    if (loud && fresh.length) setTimeout(() => announce(fresh), delay);
+    renderStatsButton();
+  }
+
+  function announce(ids) {
+    const S = statsModule();
+    if (!ids.length || !S) return;
+    const names = ids.map((id) => L(S.ACHIEVEMENTS.find((a) => a.id === id).name));
+    toast(ids.length === 1
+      ? t("stats.toast", { name: names[0] })
+      : t("stats.toast_many", { n: num(ids.length), names: names.join(", ") }), "prize");
+    later("unlock", 300);
+    renderStatsButton();
+    if (!$("statsOverlay").hidden) fillStats();
+  }
+
+  /** Il pulsante accanto al nome: quanti traguardi hai preso. */
+  function renderStatsButton() {
+    const S = statsModule();
+    const stats = loadStats();
+    $("btnStats").hidden = !stats;
+    if (!stats) return;
+    const list = S.progress(stats, statsContext());
+    const done = list.filter((x) => x.done).length;
+    $("statsCount").textContent = `${num(done)}/${num(list.length)}`;
+    $("btnStats").setAttribute("aria-label", t("stats.open_label", { n: num(done), total: num(list.length) }));
+  }
+
+  function openStats(tab = "numbers") {
+    if (!loadStats()) return;
+    app.statsTab = tab;
+    $("statsOverlay").hidden = false;
+    fillStats();
+  }
+
+  function closeStats() {
+    $("statsOverlay").hidden = true;
+  }
+
+  function statTile(value, label, sub = "", head = "") {
+    return `<div class="stat">${head ? `<span class="stat-head">${escapeHtml(head)}</span>` : ""}` +
+      `<span class="stat-num">${escapeHtml(value)}</span><span class="stat-label">${escapeHtml(label)}</span>` +
+      (sub ? `<span class="stat-sub">${escapeHtml(sub)}</span>` : "") + "</div>";
+  }
+
+  const percent = (share) => (share === null ? "—" : `${num(Math.round(share * 100))}%`);
+
+  function fillStats() {
+    const S = statsModule();
+    const stats = loadStats();
+    if (!S || !stats || $("statsOverlay").hidden) return;
+    const numbers = app.statsTab !== "achievements";
+    for (const [id, on] of [["tabNumbers", numbers], ["tabAchievements", !numbers]]) {
+      $(id).classList.toggle("active", on);
+      $(id).setAttribute("aria-selected", String(on));
+    }
+    $("statsNumbers").hidden = !numbers;
+    $("statsAchievements").hidden = numbers;
+
+    const ctx = statsContext();
+    const sum = S.summary(stats);
+    $("statsModes").innerHTML = sum.byMode.map((m) => statTile(
+      num(m.played), t("stats.played"),
+      m.played
+        ? t(m.won === 1 ? "stats.won_share_one" : "stats.won_share", { n: num(m.won), share: percent(m.won / m.played) })
+        : t("stats.won", { n: num(m.won) }),
+      t(STATS_MODE_KEYS[m.mode]),
+    )).join("");
+    $("statsBids").innerHTML = [
+      statTile(percent(sum.hitShare), t("stats.hit_share"), t("stats.hits_of", { hits: num(sum.hits), rounds: num(sum.rounds) })),
+      statTile(num(sum.bestStreak), t("stats.best_streak"), t("stats.streak_now", { n: num(sum.streak) })),
+      statTile(num(sum.zeros), t("stats.zeros")),
+      statTile(num(sum.clean), t("stats.clean"), t("stats.of", { n: num(sum.misere) })),
+    ].join("");
+    const C = camp();
+    const solo = [
+      statTile(sum.bestScore === null ? "—" : num(sum.bestScore), t("stats.best_score")),
+      statTile(num(sum.perfect), t("stats.perfect")),
+    ];
+    if (C && ctx.campaign) solo.push(statTile(num(C.totalStars(ctx.campaign)), t("stats.stars"), t("stats.of", { n: num(C.STAR_TOTAL) })));
+    if (ctx.daily) solo.push(statTile(num(Object.values(ctx.daily.days).filter((d) => d.done).length), t("stats.daily")));
+    $("statsRecords").innerHTML = solo.join("");
+
+    const list = S.progress(stats, ctx);
+    const byId = Object.fromEntries(list.map((x) => [x.id, x]));
+    $("achCount").textContent = `${num(list.filter((x) => x.done).length)}/${num(list.length)}`;
+    $("achList").innerHTML = ACH_GROUPS.map(([group, key]) => {
+      const items = S.ACHIEVEMENTS.filter((a) => a.group === group);
+      return `<h3 class="eyebrow">${escapeHtml(t(key))}</h3><div class="ach-grid">` + items.map((a) => {
+        const p = byId[a.id];
+        const state = p.done
+          ? (p.day ? t("stats.got_on", { date: dayName(p.day) }) : "")
+          : p.goal > 1 ? t("stats.progress", { value: num(p.value), goal: num(p.goal) }) : t("stats.locked");
+        const disc = "disc ach-disc" + (a.mark.length >= 3 ? " long" : "");
+        return `<div class="ach${p.done ? " done" : ""}"><span class="${disc}" aria-hidden="true">${escapeHtml(a.mark)}</span>` +
+          `<span class="ach-copy"><span class="ach-name">${escapeHtml(L(a.name))}</span>` +
+          `<span class="ach-text">${escapeHtml(L(a.text))}</span>` +
+          (state ? `<span class="ach-state">${escapeHtml(state)}</span>` : "") + "</span></div>";
+      }).join("") + "</div>";
+    }).join("");
   }
 
   /* -------------------------------------------------------------- init -- */
@@ -2972,6 +3136,13 @@
     $("badgesOverlay").onclick = (e) => { if (e.target === $("badgesOverlay")) closeBadges(); };
     $("btnYearPrev").onclick = () => badgeYear(-1);
     $("btnYearNext").onclick = () => badgeYear(1);
+    // Statistiche e traguardi: all'avvio arrivano in silenzio quelli dei progressi gia' salvati.
+    $("btnStats").onclick = () => openStats();
+    $("btnCloseStats").onclick = closeStats;
+    $("statsOverlay").onclick = (e) => { if (e.target === $("statsOverlay")) closeStats(); };
+    $("tabNumbers").onclick = () => { app.statsTab = "numbers"; fillStats(); };
+    $("tabAchievements").onclick = () => { app.statsTab = "achievements"; fillStats(); };
+    syncStats(false);
     // La sfida di oggi si prepara in sottofondo (solo in un worker): aprendola e' gia' pronta.
     if (dailyAvailable()) setTimeout(() => prepareChallenge(daily().dateKey(), false).catch(() => {}), 1500);
 
@@ -3016,6 +3187,8 @@
       if (!$("styleOverlay").hidden) fillStyle();
       if (!$("screenDaily").hidden) renderDaily();
       if (!$("badgesOverlay").hidden) renderBadges();
+      renderStatsButton();
+      fillStats();
       fillMissionResult();
     });
     $("btnBlock").onclick = toggleBlocked;
@@ -3051,6 +3224,7 @@
         $("styleOverlay").hidden = true;
         $("specialOverlay").hidden = true;
         closeBadges();
+        closeStats();
         cancelBid();
         cancelMatto();
         return;
@@ -3083,5 +3257,7 @@
   }
 
   window.addEventListener("beforeunload", () => { app.wantConnection = false; });
+  // Sul sito, un'altra scheda ha appena salvato le statistiche: si rileggono, se no le si sovrascrive.
+  window.addEventListener("storage", (e) => { if (e.key === "trans.stats") app.stats = null; });
   document.addEventListener("DOMContentLoaded", wire);
 })();

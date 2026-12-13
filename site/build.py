@@ -305,7 +305,7 @@ def transform_index(html: str, version: str) -> str:
 
 def version_imports(source: str, version: str) -> str:
     """Anche gli import fra moduli vanno versionati, se no restano in cache."""
-    return re.sub(r'from "\./([A-Za-z0-9_.-]+\.js)"', rf'from "./\1?v={version}"', source)
+    return re.sub(r'\b(from|import) "\./([A-Za-z0-9_.-]+\.js)"', rf'\1 "./\2?v={version}"', source)
 
 
 def main() -> None:

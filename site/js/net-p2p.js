@@ -21,6 +21,8 @@
 import { Table, handleClientMessage, localTable, newRoomCode, silentSessions } from "./room.js";
 import { campaignTable } from "./campaign.js";
 import { dailyTable } from "./daily.js";
+// Statistiche e traguardi: il modulo si presenta da solo in window.TRANS_STATS.
+import "./stats.js";
 import { trustedQuery } from "./params.js";
 import {
   CAN_COMPRESS, MAX_GUESTS, MAX_PENDING, RATE_BURST, RATE_PER_SECOND, TokenBucket, pack, smallEnough, unpack,

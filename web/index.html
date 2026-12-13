@@ -66,6 +66,12 @@
           <input id="playerName" maxlength="16" placeholder="Luigi" autocomplete="nickname">
           <span class="profile-title" id="profileTitle" hidden></span>
         </span>
+        <!-- Statistiche e traguardi: accanto al nome, perche' sono tuoi. Il numero dice
+             quanti traguardi hai preso; il nome intero sta nell'etichetta. -->
+        <button class="ghost stats-btn" id="btnStats" type="button" aria-haspopup="dialog" hidden>
+          <svg class="stats-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6M10 17h4"/></svg>
+          <span class="stats-btn-copy"><span class="stats-btn-label" data-i18n="stats.open">Statistiche</span><span class="stats-btn-count" id="statsCount"></span></span>
+        </button>
       </div>
     </div>
 
@@ -503,6 +509,31 @@
       </div>
     </div>
     <button class="primary" id="btnCloseBadges" type="button" data-i18n="rules.close">Chiudi</button>
+  </div>
+</div>
+
+<div class="overlay" id="statsOverlay" hidden>
+  <div class="dialog wide-dialog scrollable stats-sheet" role="dialog" aria-labelledby="statsTitle">
+    <div class="stats-head">
+      <h2 id="statsTitle" data-i18n="stats.title">Statistiche</h2>
+      <div class="stats-tabs" role="tablist">
+        <button class="ghost stats-tab active" id="tabNumbers" type="button" role="tab" aria-selected="true" aria-controls="statsNumbers"><span data-i18n="stats.tab_numbers">Numeri</span></button>
+        <button class="ghost stats-tab" id="tabAchievements" type="button" role="tab" aria-selected="false" aria-controls="statsAchievements"><span data-i18n="stats.tab_achievements">Traguardi</span> <span class="tab-count" id="achCount"></span></button>
+      </div>
+    </div>
+    <div class="stats-panel" id="statsNumbers" role="tabpanel" aria-labelledby="tabNumbers">
+      <h3 class="eyebrow" data-i18n="stats.games">Partite</h3>
+      <div class="stat-grid" id="statsModes"></div>
+      <h3 class="eyebrow" data-i18n="stats.bids">Dichiarazioni</h3>
+      <div class="stat-grid" id="statsBids"></div>
+      <h3 class="eyebrow" data-i18n="stats.records">Record, campagna e sfida</h3>
+      <div class="stat-grid" id="statsRecords"></div>
+      <p class="dialog-sub stats-note" data-i18n="stats.note">Contati solo su questo dispositivo, dalle partite che vedi fino alla fine.</p>
+    </div>
+    <div class="stats-panel" id="statsAchievements" role="tabpanel" aria-labelledby="tabAchievements" hidden>
+      <div id="achList"></div>
+    </div>
+    <button class="primary" id="btnCloseStats" type="button" data-i18n="rules.close">Chiudi</button>
   </div>
 </div>
 

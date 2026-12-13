@@ -104,6 +104,9 @@ jobs:
       - name: suoni e vibrazione, muti in ufficio e a interruttore spento
         run: node site/tests/feel.mjs
 
+      - name: statistiche e traguardi, ogni partita contata una volta sola
+        run: node site/tests/stats.mjs
+
       - name: il sito statico si assembla
         run: python site/build.py
 

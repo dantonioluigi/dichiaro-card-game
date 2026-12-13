@@ -293,6 +293,9 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   background: var(--gold-grad);
   color: var(--on-gold); border-color: var(--gold); font-weight: 700;
 }
+/* Acceso e sotto il dito (sul telefono l'hover resta dopo il tocco): il testo
+   resta scuro, se no diventa oro su oro e sparisce. */
+.ghost.active:hover:not(:disabled) { color: var(--on-gold); border-color: var(--gold); }
 /* L'area di tocco: un pulsante piu' piccolo di 44 px resta com'e' a vedersi, ma il
    dito ne ha 44 a disposizione, in un riquadro invisibile centrato sul pulsante. */
 .primary, .ghost { position: relative; }
@@ -1626,9 +1629,9 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   background: #16261f; box-shadow: inset 0 0 0 1px #0a1310, inset 0 0 0 5px #16261f, inset 0 0 0 6px #24392f;
 }
 .badge-cell.none .motif { color: #46685a; }
-.badge-cell.progress .badge-disc::before { background: var(--panel); box-shadow: inset 0 0 0 1px var(--panel-line-hi); }
-.badge-cell.progress .motif { color: var(--ink-dim); }
-.badge-cell.progress .badge-caption { color: var(--gold); font-weight: 700; }
+.badge-cell.ongoing .badge-disc::before { background: var(--panel); box-shadow: inset 0 0 0 1px var(--panel-line-hi); }
+.badge-cell.ongoing .motif { color: var(--ink-dim); }
+.badge-cell.ongoing .badge-caption { color: var(--gold); font-weight: 700; }
 .badge-cell.bronzo .badge-disc::before,
 .badge-cell.argento .badge-disc::before,
 .badge-cell.oro .badge-disc::before,
@@ -1651,6 +1654,72 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .badge-big.unearned svg { filter: grayscale(1) brightness(.5); opacity: .5; }
 .badge-detail h3 { margin: .2rem 0 0; font-family: var(--font-display); font-size: var(--fs-section); font-weight: 600; }
 .badge-detail .dialog-sub { margin: 0; font-size: var(--fs-small); }
+
+/* --------------------------------------------- statistiche e traguardi --
+   Sotto il nome, su una riga sua, un pulsante col trofeo e quanti traguardi
+   hai: accanto al nome lasciava al campo 27 px sui telefoni in orizzontale.
+   Il dialogo ha due schede: i numeri in riquadri, i traguardi coi tondi dei
+   distintivi (d'oro quelli presi, in rilievo spento gli altri, senza rimproveri). */
+.home-name { flex-wrap: wrap; row-gap: .45rem; }
+.stats-btn {
+  flex: 1 1 100%; display: flex; align-items: center; gap: .55rem; min-height: 44px;
+  padding: .3rem .9rem .3rem .7rem; border-radius: var(--r-btn);
+}
+.stats-icon { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--gold); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.stats-btn-copy { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; min-width: 0; }
+.stats-btn-label { font-size: var(--fs-text); font-weight: 600; color: var(--ink); }
+.stats-btn-count { font-family: var(--font-display); font-size: var(--fs-text); font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+.stats-sheet { width: min(860px, 96vw); }
+.stats-head { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem .8rem; }
+.stats-head h2 { flex: 1; margin: 0; }
+.stats-tabs { display: flex; gap: .25rem; padding: .2rem; border-radius: 999px; border: 1px solid var(--panel-line-hi); background: rgba(8, 20, 16, .5); }
+.stats-tab { min-height: 40px; padding: .35rem 1rem; border-radius: 999px; border-color: transparent; background: none; font-size: var(--fs-small); font-weight: 600; }
+.stats-tab.active { background: var(--gold-grad); color: var(--on-gold); }
+.tab-count { font-variant-numeric: tabular-nums; opacity: .75; }
+.stats-panel h3.eyebrow { margin: 1.1rem 0 .5rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .55rem; }
+.stat {
+  display: flex; flex-direction: column; gap: .1rem; min-width: 0; padding: .65rem .85rem;
+  border-radius: var(--r-btn); border: 1px solid var(--panel-line); background: rgba(8, 20, 16, .45);
+}
+.stat-head { margin-bottom: .2rem; font-size: var(--fs-small); font-weight: 700; color: var(--ink); }
+.stat-num {
+  font-family: var(--font-display); font-size: calc(var(--fs-chapter) * 1.1); font-weight: 700; line-height: 1.05;
+  color: var(--gold); font-variant-numeric: tabular-nums;
+}
+.stat-label { font-size: var(--fs-small); color: var(--ink-soft); line-height: 1.3; }
+.stat-sub { font-size: var(--fs-label); color: var(--ink-dim); }
+.stats-note { margin: 1rem 0 .4rem; font-size: var(--fs-small); }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .45rem .8rem; }
+.ach { display: flex; align-items: flex-start; gap: .65rem; min-width: 0; padding: .5rem .55rem; border-radius: var(--r-btn); border: 1px solid transparent; }
+.ach.done { border-color: rgb(var(--brass-rgb) / .2); background: rgb(var(--brass-rgb) / .06); }
+.ach-disc {
+  --size: 46px; --glyph: .38; font-family: var(--font-display); font-weight: 700;
+  background: #0f1d18; box-shadow: inset 0 0 0 1px #1d3229, inset 0 0 0 5px #0f1d18, inset 0 0 0 6px #1d3229; color: #46685a;
+}
+.ach-disc.long { --glyph: .27; }
+.ach.done .ach-disc {
+  background: linear-gradient(135deg, #9a6a15, #f2d67a 25%, #c4912b 45%, #fff2ad 60%, #b78722 80%, #f5da83);
+  box-shadow: inset 0 0 0 2px rgba(40, 30, 20, .45), var(--shadow-1); color: #5e3d05;
+}
+.ach-copy { display: flex; flex-direction: column; gap: .05rem; min-width: 0; }
+.ach-name { font-size: var(--fs-text); font-weight: 700; color: var(--ink-soft); }
+.ach.done .ach-name { color: var(--ink); }
+.ach-text { font-size: var(--fs-small); line-height: 1.35; color: var(--ink-dim); }
+.ach-state { margin-top: .15rem; font-size: var(--fs-label); font-weight: 700; color: var(--ink-soft); }
+.ach.done .ach-state { color: var(--gold); }
+
+/* Il traguardo appena preso: in alto, per non coprire la mano. */
+.toast.prize {
+  top: calc(4.2rem + var(--safe-top)); bottom: auto; display: flex; align-items: center; gap: .55rem;
+  border-color: var(--gold); font-weight: 600;
+}
+.toast.prize::before {
+  content: "★"; flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 14px; color: #5e3d05;
+  background: linear-gradient(135deg, #9a6a15, #f2d67a 25%, #c4912b 45%, #fff2ad 60%, #b78722 80%, #f5da83);
+}
 
 /* ------------------------------------------------- tavoli e carte vinti --
    I tavoli sbloccati: e' quello di chi crea il tavolo (state.felt). Valgono
@@ -2395,3 +2464,15 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 [data-mode="office"] .badge-cell .badge-caption { color: var(--ink-dim); }
 [data-mode="office"] .badge-cell.selected { background: var(--accent-soft); border-color: var(--gold); }
 [data-mode="office"] .badge-big svg { filter: grayscale(1); opacity: .6; }
+[data-mode="office"] .stats-tab.active { background: var(--gold); color: var(--accent-ink); }
+[data-mode="office"] .stat,
+[data-mode="office"] .ach.done { background: var(--panel); border-color: var(--panel-line); }
+[data-mode="office"] .stat-num,
+[data-mode="office"] .stats-btn-count { color: var(--ink); }
+[data-mode="office"] .stats-icon { stroke: var(--ink-dim); }
+[data-mode="office"] .ach-disc,
+[data-mode="office"] .ach.done .ach-disc,
+[data-mode="office"] .toast.prize::before { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--panel-line); color: var(--ink); }
+[data-mode="office"] .ach.done .ach-state { color: var(--ink-soft); }
+/* Da prendere: solo il contorno, cosi' si distingue da quelli presi anche senza l'oro. */
+[data-mode="office"] .ach:not(.done) .ach-disc { background: transparent; color: var(--ink-dim); }

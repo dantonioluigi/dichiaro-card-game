@@ -41,7 +41,8 @@ function ghost(store = {}) {
 
 function element(id) {
   if (!stores.has(id)) {
-    const store = {};
+    // Gli attributi si annotano come negli elementi creati: «attr:aria-label».
+    const store = { setAttribute(name, value) { store["attr:" + name] = String(value); } };
     stores.set(id, { store, proxy: ghost(store) });
   }
   return stores.get(id).proxy;
@@ -1328,6 +1329,14 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   const here = cells[Number(month.slice(5)) - 1];
   check(here.className.split(" ").includes("bronzo") && here.className.includes("selected"), `il mese in corso nella bacheca: ${here.className}`);
   check(cells.slice(Number(month.slice(5))).every((c) => c.className.includes("future")), "i mesi che vengono non sono «da giocare»");
+  // Le classi delle caselle non devono essere quelle di un componente generico: la
+  // casella del mese in corso si chiamava "progress", come la barra alta 4 px, e
+  // finiva schiacciata.
+  const generic = new Set([...fs.readFileSync(path.join(root, "web", "style.css"), "utf8")
+    .matchAll(/^\.([a-z][a-z0-9-]*)\s*[{,]/gm)].map((m) => m[1]));
+  const looks = [...[...appSource.matchAll(/\blook: "([a-z]+)"/g)].map((m) => m[1]), ...D.TIERS, "selected"];
+  check(looks.length >= 4 && looks.every((look) => !generic.has(look)),
+        `una casella della bacheca usa una classe generica: ${looks.filter((look) => generic.has(look))}`);
   check(prop("badgeName", "textContent") === `Bronzo di ${monthName}` && String(prop("badgeBig", "innerHTML")).includes("<svg"),
         `distintivo in grande: ${prop("badgeName", "textContent")}`);
   check(prop("badgesYear", "textContent") === today.slice(0, 4) && prop("btnYearNext", "disabled") === true, "l'anno della bacheca");
@@ -1361,6 +1370,103 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   click("btnDailyHome");
   check(prop("screenHome", "hidden") === false && prop("dailyNew", "hidden") === true, "dopo aver giocato in home resta «Nuova»");
   check(prop("dailyMini", "textContent") === `${Month}: 7 di 15 per l'argento`, `come va il mese dopo il bronzo: ${prop("dailyMini", "textContent")}`);
+}
+
+/* -------------------------------------------------- statistiche e traguardi */
+
+{
+  const S = await import("../js/stats.js"); // mette window.TRANS_STATS
+  const { Game, Phase } = await import("../js/engine.js");
+  const { seededRandom } = await import("../js/rng.js");
+  // Le copie dell'app aperte nelle prove di sopra non ricevono piu' niente:
+  // da qui le statistiche le scrive solo quella nuova.
+  appHandlers = null;
+  for (const link of [offlineLink, campaignLink, dailyLink]) if (link) link.close();
+  localStore.delete("trans.stats");
+
+  // All'avvio arrivano in silenzio i traguardi dei progressi gia' salvati (la sfida di sopra).
+  await openOnHome();
+  const startStats = S.parseStats(localStore.get("trans.stats") || "");
+  check(startStats.unlocked.daily_first && prop("toast", "className") !== "toast prize",
+        `traguardi dai progressi all'avvio: ${JSON.stringify(startStats.unlocked)} / ${prop("toast", "className")}`);
+  check(prop("btnStats", "hidden") === false && /^\d+\/21$/.test(prop("statsCount", "textContent"))
+        && String(prop("btnStats", "attr:aria-label")).startsWith("Statistiche e traguardi: "),
+        `il pulsante in home: ${prop("statsCount", "textContent")} / ${prop("btnStats", "attr:aria-label")}`);
+
+  // Una partita contro i bot, mossa per mossa: ogni stato arriva all'app come dal tavolo nella pagina.
+  click("btnBots");
+  check(await until(() => prop("screenLobby", "hidden") === false), "per le statistiche la lobby non si apre");
+  const random = seededRandom(7);
+  const ids = ["p-io", "p-b1", "p-b2"];
+  const game = new Game(ids.map((id, i) => ({ id, name: ["Mario", "Nonna Pina", "Il Conte"][i], isBot: i > 0 })), { mode: "fast", random });
+  const snapshot = () => ({
+    type: "state", screen: "game", room: "STAT", you: "p-io", host: "p-io", is_host: true, mode: "fast",
+    chat: [], min_players: 2, max_players: 7, felt: null, game: game.snapshot("p-io"),
+  });
+  const deliverOffline = () => offlineHandlers.onMessage(snapshot());
+  deliverOffline();
+  while (game.phase !== Phase.GAME_OVER) {
+    if (game.phase === Phase.ROUND_OVER) game.advanceRound();
+    else bots.act(game, game.currentActor(), random);
+    deliverOffline();
+  }
+  deliverOffline();
+  const read = () => S.parseStats(localStore.get("trans.stats") || "");
+  const after = read();
+  const hits = game.results.filter((r) => r.rows[0].bid !== null && r.rows[0].bid === r.rows[0].tricks).length;
+  check(after.games.bots.played === 1 && after.rounds + after.misere === game.results.length && after.hits === hits,
+        `la partita nelle statistiche: ${JSON.stringify(after.games.bots)}, round ${after.rounds + after.misere}/${game.results.length}, centrate ${after.hits}/${hits}`);
+  check(after.unlocked.first_game && prop("toast", "className") === "toast prize" && String(prop("toast", "textContent")).includes("Prima partita"),
+        `l'avviso del traguardo: ${prop("toast", "className")} / ${prop("toast", "textContent")}`);
+
+  // La stessa fine partita di nuovo, e dopo aver riaperto l'app: non conta due volte.
+  deliverOffline();
+  loadApp();
+  await sleep(10);
+  click("btnBots");
+  await until(() => prop("screenLobby", "hidden") === false);
+  deliverOffline();
+  check(read().games.bots.played === 1 && read().rounds === after.rounds, `la stessa partita contata di nuovo: ${JSON.stringify(read().games.bots)}`);
+
+  // Sul sito un'altra scheda salva le sue partite: questa le rilegge invece di sovrascriverle.
+  const other = read();
+  other.games.friends = { played: 4, won: 2 };
+  localStore.set("trans.stats", JSON.stringify(other));
+  for (const fn of listeners.storage || []) fn({ key: "trans.stats" });
+  offlineHandlers.onMessage({ ...snapshot(), room: "STA2" });
+  check(read().games.friends.played === 4 && read().games.bots.played === 1,
+        `le partite salvate da un'altra scheda: ${JSON.stringify(read().games)}`);
+  click("btnLeave");
+
+  // In home il pulsante sta su una riga sua: accanto al nome lasciava al campo
+  // 27 px sui telefoni in orizzontale (misurato in Chrome).
+  const css = fs.readFileSync(path.join(root, "web", "style.css"), "utf8");
+  check(/\.home-name \{ flex-wrap: wrap;/.test(css) && /\.stats-btn \{\s*flex: 1 1 100%;/.test(css),
+        "il pulsante delle statistiche stringe il campo del nome");
+
+  // Il dialogo: i numeri, poi i traguardi; si chiude con Esc.
+  created.length = 0;
+  click("btnStats");
+  check(prop("statsOverlay", "hidden") === false && prop("statsNumbers", "hidden") === false && prop("statsAchievements", "hidden") === true,
+        "«Statistiche» non si apre sui numeri");
+  const modes = String(prop("statsModes", "innerHTML"));
+  check(modes.includes('<span class="stat-head">Contro i bot</span><span class="stat-num">1</span>') && modes.includes("Con gli amici"),
+        `le partite per modalita': ${modes.slice(0, 160)}`);
+  check(String(prop("statsBids", "innerHTML")).includes(`${hits} su ${after.rounds}`), "le dichiarazioni centrate non tornano");
+  click("tabAchievements");
+  const list = String(prop("achList", "innerHTML"));
+  check(prop("statsAchievements", "hidden") === false && prop("tabAchievements", "attr:aria-selected") === "true"
+        && list.includes('<div class="ach done"><span class="disc ach-disc" aria-hidden="true">1</span><span class="ach-copy"><span class="ach-name">Prima partita</span>')
+        && list.includes("Cinquanta vittorie") && list.includes("da prendere"),
+        `i traguardi: ${list.slice(0, 200)}`);
+  check(prop("achCount", "textContent") === prop("statsCount", "textContent"), "il conto dei traguardi non e' lo stesso in home e nel dialogo");
+  I18N.toggle();
+  check(String(prop("achList", "innerHTML")).includes("First game") && String(prop("statsModes", "innerHTML")).includes("Against the bots")
+        && prop("statsCount", "textContent") === prop("achCount", "textContent"),
+        "cambiando lingua le statistiche restano in italiano");
+  I18N.toggle();
+  for (const fn of listeners.keydown || []) fn({ key: "Escape", preventDefault() {} });
+  check(prop("statsOverlay", "hidden") === true, "Esc non chiude le statistiche");
 }
 
 function renderCampaignAgain() {

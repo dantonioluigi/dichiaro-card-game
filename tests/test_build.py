@@ -187,6 +187,20 @@ def test_la_campagna_viaggia_con_sito_e_app():
         assert 'id="campaignPanel"' in index and 'id="screenCampaign"' in index
 
 
+def test_statistiche_e_traguardi_viaggiano_con_sito_e_app():
+    # Il modulo si presenta da solo (window.TRANS_STATS): net-p2p.js lo importa
+    # senza nomi, e anche quell'import va versionato, se no resta in cache.
+    for args in ((), ("--app",)):
+        dist = build(*args)
+        assert (dist / "js" / "stats.js").exists()
+        net = (dist / "js" / "net-p2p.js").read_text(encoding="utf-8")
+        assert re.search(r'import "\./stats\.js\?v=[0-9a-f]+";', net)
+        stats = (dist / "js" / "stats.js").read_text(encoding="utf-8")
+        assert re.search(r'from "\./campaign\.js\?v=[0-9a-f]+"', stats)
+        index = (dist / "index.html").read_text(encoding="utf-8")
+        assert 'id="btnStats"' in index and 'id="statsOverlay"' in index
+
+
 def test_la_partita_speciale_solo_dove_il_tavolo_vive_nella_pagina():
     # Col server Python il tavolo nella pagina non c'e': il riquadro parte
     # nascosto e lo accende app.js solo se trova il trasporto (sito e app). Il

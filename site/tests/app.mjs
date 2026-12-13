@@ -20,7 +20,7 @@ const root = path.join(here, "..", "..");
 
 /* ------------------------------------------------------------- il finto DOM */
 
-const stores = new Map(); // id -> proprieta' assegnate all'elemento
+let stores = new Map(); // id -> proprieta' assegnate all'elemento, nella pagina dell'app aperta per ultima
 
 /** Un oggetto che accetta qualunque uso: legge e chiama senza rompersi. */
 function ghost(store = {}) {
@@ -39,14 +39,15 @@ function ghost(store = {}) {
   });
 }
 
-function element(id) {
-  if (!stores.has(id)) {
+function elementIn(page, id) {
+  if (!page.has(id)) {
     // Gli attributi si annotano come negli elementi creati: «attr:aria-label».
     const store = { setAttribute(name, value) { store["attr:" + name] = String(value); } };
-    stores.set(id, { store, proxy: ghost(store) });
+    page.set(id, { store, proxy: ghost(store) });
   }
-  return stores.get(id).proxy;
+  return page.get(id).proxy;
 }
+const element = (id) => elementIn(stores, id);
 const prop = (id, name) => (stores.get(id) || { store: {} }).store[name];
 
 const created = []; // gli elementi che l'app crea (carte, didascalie...) con quello che gli assegna
@@ -116,6 +117,7 @@ function catchLater(action) {
 // Il trasporto finto: i messaggi dell'app vanno dritti al tavolo, quelli del
 // tavolo dritti all'app.
 const { Table, handleClientMessage, localTable } = await import("../js/room.js");
+const { CHAT_GAP } = await import("../js/chat.js");
 const bots = await import("../js/bots.js");
 
 const table = new Table("ABCD");
@@ -174,11 +176,16 @@ window.TRANS_TRANSPORT = {
 // L'app si puo' "riaprire" piu' volte nello stesso processo: ogni volta parte
 // da una pagina nuova, come dopo aver chiuso e riaperto l'app sul telefono.
 const appSource = fs.readFileSync(path.join(root, "web", "app.js"), "utf8");
+// Ogni copia ha la sua pagina: quelle aperte prima restano vive (timer dei bot,
+// prese ancora sul tavolo) e, sugli stessi elementi, ridisegnavano le loro
+// schermate sopra quella nuova (la lobby spariva 16 ms dopo essersi aperta).
 function loadApp() {
-  stores.clear();
+  stores = new Map();
+  const own = stores;
+  const page = { ...document, getElementById: (id) => elementIn(own, id) };
   element("screenHome").hidden = false; // come in index.html: la home e' lo schermo di partenza
   listeners.DOMContentLoaded = [];
-  vm.runInThisContext(appSource, { filename: "web/app.js" });
+  vm.runInThisContext(`(function (document) {${appSource}\n})`, { filename: "web/app.js" })(page);
   for (const fn of listeners.DOMContentLoaded) fn();
 }
 
@@ -343,6 +350,7 @@ check(await until(() => prop("screenGame", "hidden") === false), "la partita non
   check(!created.some((s) => String(s.textContent).includes("brutta frase")), "il testo libero e' arrivato al tavolo");
   cues.length = 0;
   annaSays({ type: "chat", say: "ops", text: "Oops!" });
+  const opsAt = Date.now(); // il tavolo l'ha segnata con Date.now(), un attimo prima
   check(cues.includes("play:chat"), `la frase di Anna non si sente: ${cues}`);
   const name = created.find((s) => s.className === "chat-who");
   check(name && name.textContent === "Anna:", "nel diario il nome di Anna non apre il suo riquadro");
@@ -369,9 +377,10 @@ check(await until(() => prop("screenGame", "hidden") === false), "la partita non
   check(JSON.parse(localStore.get("trans.blocked") || "[]").includes(annaId), "la scelta di nascondere non resta sul dispositivo");
   check(table.chat.length === 1, "nascondere ha toccato la chat degli altri");
   // Le sue frasi nuove non fanno piu' nuvolette, qui. Il tavolo accetta una frase
-  // al secondo a testa; i timer di Node contano dall'inizio del giro in corso, non
-  // da quando si chiama sleep: un margine largo, se no a volte la frase e' scartata.
-  await sleep(1300);
+  // al secondo a testa, misurato con Date.now(): si aspetta su quell'orologio. Un
+  // sleep fisso non basta, perche' i timer di Node contano dall'inizio del giro in
+  // corso: sotto carico scattavano prima del secondo e la frase era scartata.
+  check(await until(() => Date.now() - opsAt > CHAT_GAP * 1000 + 20), "il secondo fra due frasi non passa");
   created.length = 0;
   annaSays({ type: "chat", say: "grazie" });
   check(table.chat.length === 2 && !created.some((s) => typeof s.className === "string" && s.className.startsWith("bubble")),

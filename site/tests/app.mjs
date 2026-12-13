@@ -1469,6 +1469,27 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(prop("statsOverlay", "hidden") === true, "Esc non chiude le statistiche");
 }
 
+/* ---------------------------------------------- il tasto indietro nell'app */
+
+{
+  // Col plugin App di Capacitor il tasto indietro chiude i riquadri, come Esc, ma
+  // non lascia mai la pagina (chi ospita chiuderebbe il tavolo) e premuto due
+  // volte non accende la modalita' ufficio.
+  const heard = {};
+  globalThis.Capacitor = { Plugins: { App: { addListener: (name, fn) => { heard[name] = fn; return Promise.resolve({ remove() {} }); } } } };
+  localStore.set("trans.office", "0");
+  await openOnHome();
+  check(typeof heard.backButton === "function", "nell'app nessuno ascolta il tasto indietro: il plugin tornerebbe indietro nella cronologia");
+  click("btnStats");
+  check(prop("statsOverlay", "hidden") === false, "per il tasto indietro le statistiche non si aprono");
+  const back = heard.backButton || (() => {});
+  back({ canGoBack: true });
+  back({ canGoBack: true });
+  check(prop("statsOverlay", "hidden") === true, "il tasto indietro non chiude il riquadro aperto");
+  check(localStore.get("trans.office") === "0", "due volte il tasto indietro accende la modalita' ufficio");
+  delete globalThis.Capacitor;
+}
+
 function renderCampaignAgain() {
   click("btnCampHome");
   click("btnCampaign");

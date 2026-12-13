@@ -328,6 +328,10 @@ caricamento). Non committarlo.
   Lo fa il plugin [`@capawesome/capacitor-app-update`](https://github.com/capawesome-team/capacitor-plugins/tree/main/packages/app-update),
   e funziona solo con l'app installata da Play (non con un APK a mano, che non
   riceve mai l'avviso). Sul sito non esiste: la pagina si aggiorna ricaricandola.
+- **Il tasto indietro non esce mai**, apposta: uscire per sbaglio dal telefono di
+  chi ospita chiuderebbe il tavolo a tutti. Nella pagina del gioco chiude il
+  riquadro aperto, come Esc; nelle pagine dei Termini e delle Licenze torna
+  indietro. Dal tavolo si esce con *Esci*, dall'app con Home.
 - **Da 4G serve il relay.** L'app usa le stesse variabili di repo di Pages
   (`TURN_ICE_SERVERS`, `TURN_CREDENTIALS_URL`): senza, con gli amici funziona solo
   fra telefoni che riescono a vedersi, di solito sulla stessa Wi‑Fi.

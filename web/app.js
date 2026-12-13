@@ -3210,23 +3210,38 @@
     $("btnCloseChat").onclick = closeChat;
     $("chatOverlay").onclick = (e) => { if (e.target === $("chatOverlay")) closeChat(); };
 
+    /** Esc e il tasto indietro: chiude quello che e' aperto sopra lo schermo. */
+    function closeOverlays() {
+      $("rulesOverlay").hidden = true;
+      closeLastTrick();
+      closeGoals();
+      closePlayer();
+      closeChat();
+      closeMission();
+      $("styleOverlay").hidden = true;
+      $("specialOverlay").hidden = true;
+      closeBadges();
+      closeStats();
+      cancelBid();
+      cancelMatto();
+    }
+
+    // Nell'app il tasto indietro non lascia mai la pagina del gioco: chi ospita
+    // chiuderebbe il tavolo a tutti. Senza nessuno in ascolto il plugin App torna
+    // indietro nella cronologia (dopo «← Dichiaro» dai Termini, per esempio).
+    // Qui chiude solo il riquadro aperto, come Esc ma senza la modalita' ufficio.
+    // Le altre pagine (Termini, Licenze) non lo ascoltano: da li' si torna indietro.
+    const appPlugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (appPlugin && typeof appPlugin.addListener === "function") {
+      Promise.resolve(appPlugin.addListener("backButton", closeOverlays)).catch(() => {});
+    }
+
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         const now = Date.now();
         if (now - app.lastEscape < PANIC_WINDOW_MS) setOffice(true);
         app.lastEscape = now;
-        $("rulesOverlay").hidden = true;
-        closeLastTrick();
-        closeGoals();
-        closePlayer();
-        closeChat();
-        closeMission();
-        $("styleOverlay").hidden = true;
-        $("specialOverlay").hidden = true;
-        closeBadges();
-        closeStats();
-        cancelBid();
-        cancelMatto();
+        closeOverlays();
         return;
       }
       // Mentre si scrive in chat i tasti sono della chat.

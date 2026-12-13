@@ -2277,8 +2277,9 @@
     });
   }
 
-  /** "Esci" o "Campagna" durante una missione: si torna alla campagna (o alla sfida del giorno), non alla home. */
-  function leaveMission() {
+  /** Fuori dalla missione o dalla sfida: "Esci" riporta alla campagna o alla
+   * sfida del giorno; con toHome (il link a fine sfida) si va alla home. */
+  function leaveMission(toHome = false) {
     const day = app.run && app.run.daily ? app.run.daily.date : null;
     if (app.link) app.link.close();
     app.link = null;
@@ -2286,7 +2287,8 @@
     app.state = null;
     $("campResultOverlay").hidden = true;
     closeGoals();
-    if (day) showDaily(day);
+    if (toHome === true) showHomeView();
+    else if (day) showDaily(day);
     else showCampaign();
   }
 
@@ -3078,8 +3080,8 @@
     // "Anche senza rete" e' vero solo dove il tavolo vive nella pagina (sito statico e app).
     $("botsHint").hidden = !window.TRANS_TRANSPORT;
 
-    $("btnLeave").onclick = () => {
-      if (app.run) return leaveMission();
+    /** Via dal tavolo, alla home. Chi lo ospita lo chiude per tutti. */
+    function leaveTable() {
       app.offline = false;
       app.wantConnection = false;
       if (app.link) app.link.close();
@@ -3089,7 +3091,10 @@
       app.room = "";
       history.replaceState(null, "", location.pathname);
       showHomeView();
-    };
+    }
+    $("btnLeave").onclick = () => (app.run ? leaveMission() : leaveTable());
+    // A fine partita il riquadro copre "Esci": la home ha il suo link, per tutti.
+    $("btnEndHome").onclick = leaveTable;
 
     // Campagna: il pannello in home c'e' solo dove esiste il tavolo nella pagina.
     renderHomeCampaign();
@@ -3121,7 +3126,7 @@
       leaveMission();
       if (next) openMission(next.id);
     };
-    $("btnCampBack").onclick = leaveMission;
+    $("btnCampBack").onclick = () => leaveMission();
 
     // Sfida del giorno: anche lei c'e' solo dove il tavolo vive nella pagina.
     $("btnDaily").onclick = () => showDaily();
@@ -3130,7 +3135,8 @@
     $("btnDailyPlay").onclick = () => { if (app.dailyDay && !startDaily(app.dailyDay)) renderDaily(); };
     $("btnDailyShare").onclick = () => { if (app.dailyDay) shareDay(app.dailyDay); };
     $("btnCampShare").onclick = () => { if (app.run && app.run.daily) shareDay(app.run.daily.date); };
-    $("btnDailyBack").onclick = leaveMission;
+    // Finita la sfida del giorno si torna alla home: la sfida resta a un tocco.
+    $("btnDailyBack").onclick = () => leaveMission(true);
     $("btnBadges").onclick = openBadges;
     $("btnCloseBadges").onclick = closeBadges;
     $("badgesOverlay").onclick = (e) => { if (e.target === $("badgesOverlay")) closeBadges(); };

@@ -28,6 +28,7 @@
     "top.office_title": [null, "Press Esc twice to turn it on quickly"],
     "top.rules": [null, "Rules"],
     "top.leave": [null, "Leave"],
+    "nav.home": [null, "Back to Home"],
     "top.lang_title": ["Cambia lingua", "Change language"],
 
     /* modalità ufficio: testi che non devono dire cosa c'è dentro */
@@ -105,7 +106,7 @@
     "camp.cancel": [null, "Cancel"],
     "camp.retry": [null, "Try again"],
     "camp.next": [null, "Next mission"],
-    "camp.back": [null, "Campaign"],
+    "camp.back": [null, "Back to the campaign"],
     "camp.style_hint": [null, "Everyone sees your title and your table at the tables you create; only you see your card style."],
     "camp.kind_title": [null, "Title"],
     "camp.kind_felt": [null, "Table"],

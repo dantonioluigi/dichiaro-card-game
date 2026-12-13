@@ -1305,10 +1305,14 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(prop("campResultTitle", "textContent") === "Sfida non riuscita" && prop("campResultPrize", "hidden") === true
         && prop("btnCampRetry", "className") === "ghost", `sfida persa: ${prop("campResultTitle", "textContent")}, riprova ${prop("btnCampRetry", "className")}`);
 
-  // Indietro alla sfida: "Riprova", e il risultato da condividere.
+  // «Torna alla home» porta davvero alla home; da li' la sfida dice «Riprova» e
+  // ha il risultato da condividere.
   created.length = 0;
   click("btnDailyBack");
-  check(prop("screenDaily", "hidden") === false && prop("campResultOverlay", "hidden") === true, "dall'esito non si torna alla sfida");
+  check(prop("screenHome", "hidden") === false && prop("screenDaily", "hidden") === true && prop("campResultOverlay", "hidden") === true,
+        "dall'esito della sfida «Torna alla home» non porta alla home");
+  click("btnDaily");
+  check(prop("screenDaily", "hidden") === false, "dalla home la sfida non si riapre");
   check(prop("btnDailyPlay", "textContent") === "Riprova", "dopo aver giocato il biglietto non dice «Riprova»");
   check(prop("dailyShare", "hidden") === false && prop("dailyShareText", "textContent") === D.shareText(today, record().days[today].best, "it"),
         "nella schermata manca il risultato da condividere");
@@ -1488,6 +1492,45 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(prop("statsOverlay", "hidden") === true, "il tasto indietro non chiude il riquadro aperto");
   check(localStore.get("trans.office") === "0", "due volte il tasto indietro accende la modalita' ufficio");
   delete globalThis.Capacitor;
+}
+
+{
+  // A fine partita si torna alla home con un tocco, anche chi non ha creato il
+  // tavolo: il riquadro copre «Esci» e i suoi due pulsanti restano spenti.
+  const { Game, Phase } = await import("../js/engine.js");
+  const { seededRandom } = await import("../js/rng.js");
+  await openOnHome();
+  click("btnBots");
+  check(await until(() => prop("screenLobby", "hidden") === false), "per la fine partita la lobby non si apre");
+  const random = seededRandom(11);
+  const game = new Game(["p-io", "p-b1"].map((id, i) => ({ id, name: ["Mario", "Il Conte"][i], isBot: i > 0 })), { mode: "fast", random });
+  while (game.phase !== Phase.GAME_OVER) {
+    if (game.phase === Phase.ROUND_OVER) game.advanceRound();
+    else bots.act(game, game.currentActor(), random);
+  }
+  offlineHandlers.onMessage({
+    type: "state", screen: "game", room: "FINE", you: "p-io", host: "p-b1", is_host: false, mode: "fast",
+    chat: [], min_players: 2, max_players: 7, felt: null, game: game.snapshot("p-io"),
+  });
+  check(prop("endOverlay", "hidden") === false && prop("btnRematch", "disabled") === true && prop("btnNewGame", "disabled") === true
+        && prop("btnEndHome", "disabled") !== true, "a fine partita, per chi non ospita, il link alla home non c'e' o e' spento");
+  let closed = 0;
+  const close = offlineLink.close.bind(offlineLink);
+  offlineLink.close = () => { closed++; return close(); };
+  click("btnEndHome");
+  check(prop("screenHome", "hidden") === false && prop("endOverlay", "hidden") === true && closed === 1,
+        `«Torna alla home» a fine partita: home ${prop("screenHome", "hidden") === false}, riquadro chiuso ${prop("endOverlay", "hidden")}, tavolo chiuso ${closed}`);
+
+  // Le scritte: dicono dove portano. A fine partita il ritorno sta a sinistra, come nell'esito della missione.
+  const html = fs.readFileSync(path.join(root, "web", "index.html"), "utf8");
+  check(/<div class="end-actions result-actions">\s*(<!--[\s\S]*?-->\s*)?<button class="linklike" id="btnEndHome" type="button" data-i18n="nav.home">Torna alla home<\/button>/.test(html),
+        "a fine partita «Torna alla home» non e' il link a sinistra della riga");
+  check(/id="btnCampBack"[^>]*>Torna alla campagna</.test(html) && /id="btnDailyBack"[^>]*data-i18n="nav.home"[^>]*>Torna alla home</.test(html),
+        "i link dell'esito non dicono dove portano");
+  I18N.setLang("en");
+  check(I18N.t("nav.home") === "Back to Home" && I18N.t("camp.back") === "Back to the campaign",
+        `in inglese: ${I18N.t("nav.home")} / ${I18N.t("camp.back")}`);
+  I18N.setLang("it");
 }
 
 function renderCampaignAgain() {

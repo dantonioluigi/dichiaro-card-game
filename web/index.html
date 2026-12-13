@@ -475,8 +475,8 @@
       </div>
     </div>
     <div class="end-actions result-actions">
-      <button class="linklike" id="btnCampBack" type="button" data-i18n="camp.back">Campagna</button>
-      <button class="linklike" id="btnDailyBack" type="button" data-i18n="daily.title" hidden>Sfida del giorno</button>
+      <button class="linklike" id="btnCampBack" type="button" data-i18n="camp.back">Torna alla campagna</button>
+      <button class="linklike" id="btnDailyBack" type="button" data-i18n="nav.home" hidden>Torna alla home</button>
       <button class="ghost" id="btnCampRetry" type="button" data-i18n="camp.retry">Riprova</button>
       <button class="primary" id="btnCampShare" type="button" data-i18n="daily.share" hidden>Condividi</button>
       <button class="primary" id="btnCampNext" type="button" data-i18n="camp.next">Prossima missione</button>
@@ -590,7 +590,10 @@
     <h2 data-i18n="end.title">Partita finita</h2>
     <p class="winner" id="endWinner"></p>
     <table class="result-table" id="endTable"></table>
-    <div class="end-actions">
+    <!-- Come nell'esito della missione: il ritorno a sinistra, l'oro a destra.
+         La home e' per tutti: chi non ha creato il tavolo non ha altre uscite. -->
+    <div class="end-actions result-actions">
+      <button class="linklike" id="btnEndHome" type="button" data-i18n="nav.home">Torna alla home</button>
       <button class="primary" id="btnRematch" type="button" data-i18n="end.rematch">Gioca di nuovo</button>
       <button class="ghost" id="btnNewGame" type="button" data-i18n="end.lobby">Torna alla lobby</button>
     </div>

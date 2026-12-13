@@ -775,7 +775,7 @@
       if (p.id) app.seatPos[p.id] = pos;
       const el = document.createElement("div");
       el.className = "player-seat" + (p.is_turn ? " turn" : "") + (i === me ? " self" : "");
-      el.style.left = pos.x + "%";
+      el.style.setProperty("--x", pos.x + "%");
       el.style.top = pos.y + "%";
 
       const marks = [];
@@ -785,11 +785,13 @@
       // vedersi che al posto suo sta giocando il computer.
       const replaced = !p.is_bot && p.connected === false;
       if (replaced) el.classList.add("replaced");
+      // In inglese «1 pt», non «1 pts».
+      const one = Math.abs(p.score) === 1;
       const who = p.is_bot
         ? escapeHtml(t("tag.bot", { level: levelLabel(p.bot_level) }))
         : replaced
-          ? th("seat.left", { score: num(p.score) })
-          : th("seat.score", { score: num(p.score) });
+          ? th(one ? "seat.left_one" : "seat.left", { score: num(p.score) })
+          : th(one ? "seat.score_one" : "seat.score", { score: num(p.score) });
 
       const bid = renderBidBadge(g, p);
       const title = lookName("title", p.look && p.look.title);
@@ -1444,7 +1446,7 @@
     const el = document.createElement("div");
     // In alto sul tavolo la nuvoletta uscirebbe dal panno: va sotto il posto.
     el.className = "bubble" + (pos.y < 40 ? " below" : "") + (CHAT_EMOJI.includes(c.say) ? " emoji" : "");
-    el.style.left = pos.x + "%";
+    el.style.setProperty("--x", pos.x + "%");
     el.style.top = pos.y + "%";
     const who = document.createElement("span");
     who.className = "sr-only";

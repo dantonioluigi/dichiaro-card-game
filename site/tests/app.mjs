@@ -60,7 +60,7 @@ define("window", globalThis);
 define("document", {
   getElementById: element,
   createElement: () => {
-    const store = { dataset: {} };
+    const store = { dataset: {}, style: { setProperty(name, value) { this[name] = String(value); } } };
     store.setAttribute = (name, value) => { store["attr:" + name] = String(value); };
     created.push(store);
     return ghost(store);
@@ -380,6 +380,17 @@ check(await until(() => prop("screenGame", "hidden") === false), "la partita non
   const seat = created.find((s) => typeof s.className === "string" && s.className.startsWith("player-seat")
     && String(s.innerHTML).includes("Anna"));
   check(seat && typeof seat.onclick === "function", "toccando Anna sul tavolo non si apre niente");
+  // Ai lati una targhetta larga usciva dal panno: lo stile ferma il centro a mezza
+  // targhetta dal bordo (clamp su --x). Posto e nuvoletta passano la posizione come
+  // --x; con left la regola non si applicherebbe.
+  check(seat && /^\d+(\.\d+)?%$/.test(seat.style["--x"] || "") && seat.style.left === undefined,
+        `il posto di Anna non passa la sua posizione come --x: ${seat && JSON.stringify(seat.style)}`);
+  check(bubble && bubble.style["--x"] === seat.style["--x"] && bubble.style.left === undefined,
+        "la nuvoletta di Anna non sta sopra il suo posto");
+  const css = fs.readFileSync(path.join(root, "web", "style.css"), "utf8");
+  check(/\.player-seat, \.bubble \{\s*left: clamp\(calc\(var\(--seat-max\) \/ 2 \+ 12px\), var\(--x\), calc\(100% - var\(--seat-max\) \/ 2 - 12px\)\);/.test(css)
+        && !/\.player-seat \{[^}]*max-width: (?!var\(--seat-max\))/.test(css),
+        "lo stile non tiene piu' i posti dentro il panno");
   const openSeat = () => (seat && typeof seat.onclick === "function" ? seat.onclick() : null);
   openSeat();
   check(prop("btnBlock", "textContent") === "Mostra di nuovo i suoi messaggi", "manca il modo di rivedere i suoi messaggi");
@@ -585,6 +596,20 @@ check(prop("btnNewGame", "disabled") === false, "chi ha creato il tavolo non puo
     `vincitore in inglese: ${prop("endWinner", "textContent")}`);
   check(lines.includes(`Game over. ${first.name} wins with ${best} points.`), "nel diario inglese manca la riga del vincitore");
   check(!lines.some((l) => l.includes("punti")), "nel diario inglese c'e' ancora «punti»");
+
+  // Sulla targhetta: «1 pt», ma «2 pts».
+  const meP = table.game.players.find((p) => !p.is_bot);
+  const kept = meP.score;
+  const plate = (score) => {
+    meP.score = score;
+    diary();
+    const seat = created.find((s) => typeof s.className === "string" && s.className.startsWith("player-seat")
+      && String(s.innerHTML).includes(meP.name));
+    return String(seat && seat.innerHTML);
+  };
+  check(/>1 pt( ·|<)/.test(plate(1)) && />2 pts( ·|<)/.test(plate(2)),
+        `in inglese i punti sulla targhetta non vanno: ${plate(1).match(/>[^<]*pt[^<]*</)}`);
+  meP.score = kept;
 
   // Un pareggio: due nomi e il verbo al plurale, in tutte e due le lingue.
   const tied = table.game.players.find((p) => p.name === second.name);

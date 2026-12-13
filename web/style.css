@@ -572,10 +572,17 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 
 /* --- posti: una targhetta col tondo dell'iniziale --- */
 
+/* I posti stanno su un'ellisse (--x, --y). Ai lati una targhetta larga uscirebbe
+   dal panno: il centro si ferma a mezza targhetta dal bordo, piu' il gettone che
+   sporge. La nuvoletta di chi parla segue lo stesso posto. */
+.felt { --seat-max: clamp(132px, 17vw, 210px); }
+.player-seat, .bubble {
+  left: clamp(calc(var(--seat-max) / 2 + 12px), var(--x), calc(100% - var(--seat-max) / 2 - 12px));
+}
 .player-seat {
   position: absolute; transform: translate(-50%, -50%);
   display: flex; align-items: center; gap: .5rem;
-  max-width: clamp(132px, 17vw, 210px);
+  max-width: var(--seat-max);
   padding: .32rem .75rem .32rem .32rem;
   border-radius: var(--r-btn);
   background: var(--plate);
@@ -1759,7 +1766,8 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   }
   .score-card { flex: 0 0 190px; }
   .log-card { flex: 1 1 220px; min-width: 200px; }
-  .player-seat { max-width: clamp(96px, 30vw, 150px); font-size: var(--fs-label); padding: .25rem .5rem .25rem .25rem; gap: .35rem; }
+  .felt { --seat-max: clamp(96px, 30vw, 150px); }
+  .player-seat { font-size: var(--fs-label); padding: .25rem .5rem .25rem .25rem; gap: .35rem; }
   .player-seat .avatar { --size: 26px; }
   .player-seat .bid-badge { margin: calc(-.25rem - 9px) calc(-.5rem - 7px) 0 0; }
   .bid-panel { gap: .4rem .8rem; padding: .5rem .7rem; }
@@ -1864,7 +1872,8 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .seats-ring, .bubbles { position: absolute; inset: 10px 8px 4px; }
   /* Sui telefoni piu' larghi le targhette crescono un po': c'e' posto anche a 7
      giocatori, e i nomi dei bot si leggono interi. */
-  .player-seat { max-width: clamp(96px, 16vw, 150px); gap: .25rem; padding: 2px 6px 2px 2px; }
+  .felt { --seat-max: clamp(96px, 16vw, 150px); }
+  .player-seat { gap: .25rem; padding: 2px 6px 2px 2px; }
   .player-seat .avatar { --size: 20px; --glyph: .55; box-shadow: 0 0 0 1.5px var(--gold-dim); }
   .player-seat.self .avatar { box-shadow: 0 0 0 1.5px rgba(255, 242, 173, .35); }
   .player-seat .meta { margin-top: 0; }

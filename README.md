@@ -2,8 +2,8 @@
 
 > **T**ra **R**e e **A**sso, **N**on **S**bagliare: il nome con cui è nato questo gioco, TRANS.
 
-[![ci](https://github.com/dantonioluigi/trans-card-game/actions/workflows/ci.yml/badge.svg)](https://github.com/dantonioluigi/trans-card-game/actions/workflows/ci.yml)
-[![release](https://github.com/dantonioluigi/trans-card-game/actions/workflows/release.yml/badge.svg)](https://github.com/dantonioluigi/trans-card-game/actions/workflows/release.yml)
+[![ci](https://github.com/dantonioluigi/dichiaro-card-game/actions/workflows/ci.yml/badge.svg)](https://github.com/dantonioluigi/dichiaro-card-game/actions/workflows/ci.yml)
+[![release](https://github.com/dantonioluigi/dichiaro-card-game/actions/workflows/release.yml/badge.svg)](https://github.com/dantonioluigi/dichiaro-card-game/actions/workflows/release.yml)
 
 Gioco di carte a **prese e dichiarazioni**: una via di mezzo fra briscola e tresette,
 dove il punto non è prendere tanto, ma prendere **esattamente quanto avevi detto**.
@@ -13,7 +13,7 @@ di 4 lettere, nella campagna, nella sfida del giorno e nella Partita speciale co
 Jolly, Fuga e Matto. Niente account, niente pubblicità, niente tracciamento; in
 italiano e in inglese.
 
-### 🎴 [Si gioca qui →](https://dantonioluigi.github.io/trans-card-game/)
+### 🎴 [Si gioca qui →](https://dantonioluigi.github.io/dichiaro-card-game/)
 
 C'è anche l'**app Android**, la stessa cosa dentro un involucro: vedi
 [App Android](#app-android).
@@ -479,8 +479,8 @@ del giorno, Partita speciale, statistiche e *Personalizza* esistono solo nella
 versione senza server, dove il tavolo vive nella pagina.
 
 ```bash
-git clone https://github.com/dantonioluigi/trans-card-game.git
-cd trans-card-game
+git clone https://github.com/dantonioluigi/dichiaro-card-game.git
+cd dichiaro-card-game
 pip install -r requirements.txt
 python -m server.main
 ```
@@ -527,7 +527,7 @@ partite scollegate. Niente autoscaling, o sessioni sticky se proprio serve.
 pushi, il sito è online e non paghi):
 
 1. Vai su [render.com](https://render.com) e collega l'account GitHub.
-2. **New → Blueprint**, scegli `trans-card-game`, **Apply**. Il file
+2. **New → Blueprint**, scegli `dichiaro-card-game`, **Apply**. Il file
    [`render.yaml`](render.yaml) in radice dice già tutto: build da `Dockerfile`,
    health check su `/health`, piano free.
 3. Dopo qualche minuto ti trovi l'indirizzo `https://trans-card-game.onrender.com`
@@ -748,7 +748,7 @@ Da lì [`release.yml`](.github/workflows/release.yml) controlla il tag e manda a
 
 | Job | Cosa fa |
 |---|---|
-| `image` | build multi-arch (`amd64` + `arm64`) del server Python e push su `ghcr.io/dantonioluigi/trans-card-game`, taggata `1.1.0`, `1.1` e `latest` |
+| `image` | build multi-arch (`amd64` + `arm64`) del server Python e push su `ghcr.io/dantonioluigi/dichiaro-card-game`, taggata `1.1.0`, `1.1` e `latest` |
 | `chart` | riscrive `version` e `appVersion` del chart col numero del tag, fa lint, impacchetta e pubblica su `oci://ghcr.io/dantonioluigi/charts` |
 | `apk` | l'app Android (lo stesso workflow `android.yml` dei push): APK e AAB, firmati se ci sono i segreti |
 

@@ -53,7 +53,7 @@ ESCAPED_LT = '\\u003c'
 
 #: Dove vive il sito pubblicato. Serve agli indirizzi assoluti che vogliono
 #: Open Graph e la sitemap: quelli relativi li' non funzionano.
-SITE_URL = "https://dantonioluigi.github.io/trans-card-game/"
+SITE_URL = "https://dantonioluigi.github.io/dichiaro-card-game/"
 
 TITLE = "Dichiaro — il gioco di carte"
 DESCRIPTION = (

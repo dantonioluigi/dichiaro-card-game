@@ -9,9 +9,9 @@ keywords:
   - game
   - card-game
   - websocket
-home: https://github.com/dantonioluigi/trans-card-game
+home: https://github.com/dantonioluigi/dichiaro-card-game
 sources:
-  - https://github.com/dantonioluigi/trans-card-game
+  - https://github.com/dantonioluigi/dichiaro-card-game
 maintainers:
   - name: Luigi D'Antonio
     email: dantonioluigi98@icloud.com

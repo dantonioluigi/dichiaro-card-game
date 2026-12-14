@@ -50,7 +50,7 @@ def test_privacy_nel_sito_e_nell_app():
     assert (web / "privacy.html").exists()
     app = build("--app")
     page = (app / "index.html").read_text(encoding="utf-8")
-    assert 'href="https://dantonioluigi.github.io/trans-card-game/privacy.html"' in page
+    assert 'href="https://dantonioluigi.github.io/dichiaro-card-game/privacy.html"' in page
     assert not (app / "privacy.html").exists()  # l'informativa sta online, non nell'app
 
 
@@ -164,8 +164,11 @@ def test_i_termini_si_accettano_prima_di_entrare_in_un_tavolo():
     page = (ROOT / "site" / "termini.html").read_text(encoding="utf-8")
     assert 'id="it"' in page and 'id="en"' in page and "mailto:" in page
     assert "Segnala" in page and "escludere" in page  # gli strumenti di cui parlano i termini
-    # Nell'app l'informativa non c'e' (sta online): il link deve essere quello pubblico.
-    assert 'href="https://dantonioluigi.github.io/trans-card-game/privacy.html"' in page
+    # Nell'app l'informativa non c'e' (sta online): il link deve essere quello pubblico,
+    # in italiano e in inglese. Se il sito cambia indirizzo (come con la rinomina del
+    # repo) non ne deve restare uno vecchio in nessuna delle due lingue.
+    public = re.findall(r'href="(https://dantonioluigi\.github\.io/[^"]*)"', page)
+    assert public == ["https://dantonioluigi.github.io/dichiaro-card-game/privacy.html"] * 2
     assert "<script" not in page.lower() and not re.search(r'\s(src|srcset)\s*=', page)
     for args in ((), ("--app",)):
         dist = build(*args)

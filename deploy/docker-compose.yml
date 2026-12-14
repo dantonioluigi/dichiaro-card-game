@@ -9,7 +9,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    # image: ghcr.io/dantonioluigi/trans-card-game:latest
+    # image: ghcr.io/dantonioluigi/dichiaro-card-game:latest
     container_name: trans
     restart: unless-stopped
     ports:

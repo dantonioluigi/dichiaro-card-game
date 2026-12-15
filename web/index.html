@@ -124,6 +124,22 @@
               </span>
             </button>
           </div>
+          <!-- La Scalata: una fascia a tutta larghezza fra i due riquadri grandi e i piccoli.
+               Come la campagna, c'e' solo dove esiste il tavolo nella pagina. -->
+          <div class="solo-cell climb-cell" id="climbPanel" hidden>
+            <button class="tile climb-band" id="btnClimb" type="button">
+              <span class="tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20.5h5v-5h5v-5h5v-5h2.5"/></svg>
+              </span>
+              <span class="tile-copy">
+                <span class="tile-kicker" data-i18n="climb.kicker">Otto tavoli e un duello</span>
+                <span class="tile-title" data-i18n="climb.title">La Scalata</span>
+                <span class="tile-sub" id="climbSub"></span>
+              </span>
+              <span class="climb-now" id="climbNow" hidden><span id="climbNowText"></span><span id="climbNowLives"></span></span>
+              <span class="tile-cta" id="climbCta"></span>
+            </button>
+          </div>
           <!-- La sfida del giorno: il foglietto del calendario con la data di oggi. -->
           <div class="solo-cell" id="dailyPanel" hidden>
             <button class="tile" id="btnDaily" type="button">
@@ -196,6 +212,43 @@
       <h3 class="eyebrow" data-i18n="camp.rewards">Premi</h3>
       <ul id="campRewards"></ul>
     </div>
+  </section>
+
+  <!-- ------------------------------------------------------- SCALATA -->
+  <!-- Il sentiero dei nove tavoli (otto e il duello), i talismani che hai e il
+       tavolo da giocare. Stessa impalcatura della campagna. -->
+  <section id="screenClimb" class="screen campaign climb" hidden>
+    <div class="camp-head">
+      <button class="ghost back-btn" id="btnClimbHome" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        <span data-i18n="camp.home">Home</span>
+      </button>
+      <h2 data-i18n="climb.title">La Scalata</h2>
+      <span class="kit-mini" id="climbMini"></span>
+      <span class="pill line camp-score" id="climbSummary"></span>
+    </div>
+    <div class="progress camp-bar" aria-hidden="true"><span id="climbBar"></span></div>
+    <div class="camp-chapters">
+      <section class="camp-chapter">
+        <div class="camp-chapter-head">
+          <span class="eyebrow" id="climbCode"></span>
+          <h3 id="climbZone"></h3>
+          <p class="hint" id="climbHint"></p>
+        </div>
+        <div class="camp-path" id="climbPath"></div>
+      </section>
+    </div>
+    <div class="climb-kit">
+      <div class="kit-box">
+        <div class="kit-head"><span class="eyebrow" data-i18n="climb.kit_tal">Talismani</span><b id="climbKitN"></b></div>
+        <div class="slots" id="climbSlots"></div>
+      </div>
+      <div class="kit-box">
+        <div class="kit-head"><span class="eyebrow" data-i18n="climb.kit_act">Carta azione</span></div>
+        <div class="slots" id="climbAction"></div>
+      </div>
+    </div>
+    <div class="climb-go"><button class="primary" id="btnClimbGo" type="button"></button></div>
   </section>
 
   <!-- ------------------------------------------------- SFIDA DEL GIORNO -->
@@ -484,6 +537,118 @@
   </div>
 </div>
 
+<!-- La Scalata: prima del tavolo (anche il duello), l'esito, i premi, il cambio di un
+     talismano, la fine e la scheda di un talismano. Si riempiono da app.js. -->
+<div class="overlay" id="climbBriefOverlay" hidden>
+  <div class="dialog wide-dialog scrollable mission-sheet" role="dialog" aria-labelledby="climbBriefTitle">
+    <div class="mission-side">
+      <span class="disc medal" id="climbBriefMedal" aria-hidden="true"></span>
+      <span class="eyebrow" id="climbBriefEye"></span>
+      <p class="mission-meta" id="climbBriefMeta"></p>
+    </div>
+    <div class="mission-main">
+      <h2 id="climbBriefTitle"></h2>
+      <p class="dialog-sub" id="climbBriefStory"></p>
+      <ul class="mission-notes" id="climbBriefNotes" hidden></ul>
+      <h3 class="eyebrow" data-i18n="climb.brief_goal_h">Da superare</h3>
+      <ul class="mission-goals" id="climbBriefGoal"></ul>
+      <h3 class="eyebrow" id="climbBriefTalH" data-i18n="climb.brief_tal_h">I tuoi talismani</h3>
+      <ul class="mission-tal" id="climbBriefTal"></ul>
+      <div class="end-actions">
+        <button class="ghost" id="btnClimbBriefCancel" type="button" data-i18n="camp.cancel">Annulla</button>
+        <button class="primary" id="btnClimbBriefStart" type="button" data-i18n="camp.play">Gioca</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="climbResultOverlay" hidden>
+  <div class="dialog scrollable result-sheet has-prize" id="climbResult" role="dialog" aria-labelledby="climbResultTitle">
+    <div class="result-head">
+      <h2 id="climbResultTitle"></h2>
+      <span class="result-where" id="climbResultWhere"></span>
+    </div>
+    <div class="result-body">
+      <div class="result-main">
+        <ul class="sum" id="climbSum"></ul>
+        <div class="ripe-card" id="climbRipe" hidden></div>
+      </div>
+      <div class="gauge-box" id="climbGaugeBox">
+        <span class="eyebrow" id="climbGaugeLabel"></span>
+        <span class="gauge-num" id="climbGaugeNum"></span>
+        <span class="gauge" aria-hidden="true"><span class="fill" id="climbGaugeFill"></span><span class="mark" id="climbGaugeMark"></span></span>
+        <span class="gauge-need" id="climbGaugeNeed"></span>
+        <span class="gauge-lives" id="climbGaugeLives"></span>
+        <span class="gauge-life-note" id="climbGaugeNote"></span>
+      </div>
+    </div>
+    <div class="end-actions result-actions">
+      <button class="linklike" id="btnClimbSkip" type="button" hidden></button>
+      <button class="primary" id="btnClimbNext" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="climbOffersOverlay" hidden>
+  <div class="dialog wide-dialog scrollable climb-offer" role="dialog" aria-labelledby="climbOffersTitle">
+    <span class="eyebrow" id="climbOffersEye"></span>
+    <h2 id="climbOffersTitle" data-i18n="climb.off_h2">Scegli un premio</h2>
+    <p class="dialog-sub" id="climbOffersSub"></p>
+    <div class="offers" id="climbOffers"></div>
+    <p class="have-line" id="climbHave"></p>
+    <div class="end-actions result-actions"><button class="linklike" id="btnClimbTakeNothing" type="button" data-i18n="climb.skip_all" hidden>Non prendo niente</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="climbReplaceOverlay" hidden>
+  <div class="dialog wide-dialog scrollable climb-offer" role="dialog" aria-labelledby="climbReplaceTitle">
+    <span class="eyebrow" data-i18n="climb.rep_new">Nuovo</span>
+    <h2 id="climbReplaceTitle" data-i18n="climb.rep_h2">Sei al completo</h2>
+    <p class="dialog-sub" id="climbReplaceSub"></p>
+    <div class="replace-new" id="climbReplaceNew"></div>
+    <div class="replace-row" id="climbReplaceRow"></div>
+    <div class="end-actions result-actions">
+      <button class="linklike" id="btnClimbReplaceBack" type="button"></button>
+      <button class="primary" id="btnClimbReplace" type="button" disabled></button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="climbEndOverlay" hidden>
+  <div class="dialog scrollable result-sheet" id="climbEnd" role="dialog" aria-labelledby="climbEndTitle">
+    <div class="result-head"><h2 id="climbEndTitle"></h2></div>
+    <p class="end-lede" id="climbEndLede"></p>
+    <div class="result-body">
+      <div class="result-main">
+        <div class="end-grid">
+          <div class="end-stat"><span class="eyebrow" data-i18n="climb.e_tables">Tavoli superati</span><b id="climbEndTables"></b></div>
+          <div class="end-stat"><span class="eyebrow" data-i18n="climb.e_lives">Vite rimaste</span><span id="climbEndLives"></span></div>
+          <div class="end-stat"><span class="eyebrow" data-i18n="climb.e_code">Codice della salita</span><b id="climbEndCode"></b></div>
+        </div>
+        <div class="end-have">
+          <span class="eyebrow dim" data-i18n="climb.e_tal">Talismani</span>
+          <div class="end-tal" id="climbEndTal"></div>
+        </div>
+      </div>
+    </div>
+    <div class="end-actions result-actions">
+      <button class="linklike" id="btnClimbEndHome" type="button" data-i18n="nav.home">Torna alla home</button>
+      <button class="ghost" id="btnClimbAgain" type="button" data-i18n="climb.again">Rigioca questa salita</button>
+      <button class="primary" id="btnClimbNew" type="button" data-i18n="climb.new">Nuova salita</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="climbTalOverlay" hidden>
+  <div class="dialog tal-sheet" role="dialog" aria-labelledby="climbTalName">
+    <span class="tile-icon big" id="climbTalIcon" aria-hidden="true"></span>
+    <h2 id="climbTalName"></h2>
+    <p class="dialog-sub" id="climbTalText"></p>
+    <p class="mission-meta" id="climbTalMeta"></p>
+    <button class="primary" id="btnClimbTalClose" type="button" data-i18n="rules.close">Chiudi</button>
+  </div>
+</div>
+
 <!-- I distintivi della sfida del giorno: un medaglione per mese, quello scelto in grande. -->
 <div class="overlay" id="badgesOverlay" hidden>
   <div class="dialog wide-dialog scrollable badges-sheet" role="dialog" aria-labelledby="badgesTitle">
@@ -692,6 +857,8 @@
 </div>
 
 <div class="toast" id="toast" hidden></div>
+<!-- La Scalata: i bonus dei talismani che scattano, sotto il cartellino dei punti. -->
+<div class="bonus-stack" id="bonusStack" aria-live="polite"></div>
 <div class="connection" id="connBanner" data-i18n="conn.lost" hidden>Connessione persa — riprovo…</div>
 
 <script src="/static/i18n.js"></script>

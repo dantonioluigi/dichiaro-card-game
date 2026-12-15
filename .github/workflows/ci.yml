@@ -101,6 +101,9 @@ jobs:
       - name: la sfida del giorno e' uguale per tutti, si lascia tarare e si gioca al tavolo vero
         run: node site/tests/daily.mjs
 
+      - name: la scalata ha tavoli e talismani coerenti, giudica bene i bonus, le vite e il duello, e ogni tavolo arriva in fondo
+        run: node site/tests/climb.mjs
+
       - name: suoni e vibrazione, muti in ufficio e a interruttore spento
         run: node site/tests/feel.mjs
 

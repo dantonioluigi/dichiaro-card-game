@@ -67,7 +67,10 @@
     handByKeyboard: false, // l'ultima carta e' stata giocata da tastiera
     player: null,      // il giocatore del riquadro "nascondi / segnala / escludi"
     view: "home",      // senza tavolo: la home o la campagna
-    run: null,         // la missione in corso: { mission, result }
+    run: null,         // la missione in corso: { mission, result }; alla scalata { climb: true, k, live, done }
+    climbRun: null,    // la salita che si vede (salvata in trans.climb a ogni passo)
+    climbNew: null,    // il talismano che si vuole prendere con i cinque posti pieni
+    climbLeave: null,  // quello che si e' scelto di lasciare
     offline: false,    // partita contro i bot nella pagina, senza rete
     collectTimer: null,
     trickShown: [],    // le carte gia' cadute sul panno: non ricadono a ogni ridisegno
@@ -392,6 +395,14 @@
       if (app.run && msg.mission === app.run.mission) missionProgress(msg);
       return;
     }
+    if (msg.type === "climb_result") {
+      if (climbPlaying() && msg.k === app.run.k) climbResult(msg);
+      return;
+    }
+    if (msg.type === "climb_progress") {
+      if (climbPlaying() && msg.k === app.run.k) climbProgress(msg);
+      return;
+    }
     if (msg.type === "welcome") {
       app.playerId = msg.player_id;
       // Un host con codice vecchio non lo manda: allora non c'e' niente da presentare.
@@ -420,10 +431,11 @@
   function render() {
     const state = app.state;
     if (!state) {
-      const view = app.view === "campaign" || app.view === "daily" ? app.view : "home";
+      const view = app.view === "campaign" || app.view === "daily" || app.view === "climb" ? app.view : "home";
       showScreen(view);
       if (view === "campaign") renderCampaign();
       if (view === "daily") renderDaily();
+      if (view === "climb") renderClimb();
       return;
     }
     showScreen(state.screen);
@@ -469,9 +481,10 @@
     $("screenHome").hidden = which !== "home";
     $("screenCampaign").hidden = which !== "campaign";
     $("screenDaily").hidden = which !== "daily";
+    $("screenClimb").hidden = which !== "climb";
     $("screenLobby").hidden = which !== "lobby";
     $("screenGame").hidden = which !== "game";
-    $("topbarInfo").hidden = which === "home" || which === "campaign" || which === "daily";
+    $("topbarInfo").hidden = which === "home" || which === "campaign" || which === "daily" || which === "climb";
     // A un tavolo la barra serve al gioco: Personalizza c'e' in home e nella campagna.
     $("btnStyle").hidden = !campaignAvailable() || !(which === "home" || which === "campaign");
     if (which !== "game") {
@@ -487,7 +500,8 @@
     }
     // Le scelte della Partita speciale si fanno in lobby: a partita iniziata il riquadro si chiude.
     if (which !== "lobby") $("specialOverlay").hidden = true;
-    if (which === "home" || which === "campaign" || which === "daily") {
+    if (which !== "game") document.documentElement.classList.remove("climb-hud");
+    if (which === "home" || which === "campaign" || which === "daily" || which === "climb") {
       $("btnLeave").hidden = true;
       // Il riquadro del giocatore si apre anche dalla lobby: si chiude solo uscendo.
       closePlayer();
@@ -715,12 +729,23 @@
     // In missione al posto del codice del tavolo c'e' l'obiettivo, sempre davanti:
     // toccandolo si vede come stanno andando obiettivo e stelle.
     const mission = runMission();
-    $("chipGoal").hidden = !mission;
+    // Alla scalata il cartellino d'avorio dice i punti di adesso, la soglia e le vite; non si tocca.
+    const climbing = climbPlaying();
+    $("chipGoal").hidden = !(mission || climbing);
     $("chipRoom").hidden = !!mission;
+    $("chipGoal").classList.toggle("static", climbing);
+    document.documentElement.classList.toggle("climb-hud", climbing);
+    if (climbing) {
+      $("chipGoal").removeAttribute("aria-haspopup");
+      fillClimbChip();
+    } else {
+      $("chipGoal").setAttribute("aria-haspopup", "dialog");
+      $("chipGoal").removeAttribute("aria-label");
+    }
     if (mission) {
       $("chipGoal").textContent = "🎯 " + L(mission.goal.text);
       $("chipGoal").title = t("camp.goals_hint");
-    } else {
+    } else if (!climbing) {
       $("chipRoom").textContent = tableChip(state);
     }
     setFelt(state.felt);
@@ -1346,6 +1371,7 @@
     const over = g.phase === "game_over" && !app.run;
     $("endOverlay").hidden = !over;
     $("campResultOverlay").hidden = !(app.run && app.run.result);
+    $("climbResultOverlay").hidden = !(climbPlaying() && app.run.done);
 
     if (over) {
       $("endWinner").textContent = winnerText(g);
@@ -1777,6 +1803,7 @@
     const C = camp();
     renderProfile();
     renderHomeDaily();
+    renderHomeClimb();
     $("campaignPanel").hidden = !campaignAvailable();
     if (!campaignAvailable()) return;
     const progress = loadProgress();
@@ -2877,6 +2904,738 @@
     $("badgeCaption").textContent = info.detail;
   }
 
+  /* ----------------------------------------------------------- scalata -- */
+
+  // climb.js e' un modulo, come campaign.js: c'e' dove c'e' il tavolo nella pagina.
+  const climbMod = () => window.TRANS_CLIMB || null;
+  const climbAvailable = () => !!(climbMod() && window.TRANS_TRANSPORT);
+  const climbPlaying = () => !!(app.run && app.run.climb);
+
+  // Le icone a linea dei talismani e della carta azione (24x24, come le altre del gioco).
+  const CLIMB_ICONS = {
+    zero: '<ellipse cx="12" cy="12" rx="5.5" ry="8"/>',
+    audace: '<path d="M13 3 5.5 13.5H11L10 21l7.5-10.5H12z"/>',
+    ferma: '<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>',
+    serie: '<circle cx="8.8" cy="12" r="4.6"/><circle cx="15.2" cy="12" r="4.6"/>',
+    briscola: '<path d="M12 3l6.5 9L12 21 5.5 12z"/>',
+    ultima: '<path d="M6 21V3.5M6 4.5h12l-3 4 3 4H6"/>',
+    primoultimo: '<path d="M5 5v14M19 5v14"/><circle cx="12" cy="12" r="2.4"/>',
+    quasi: '<circle cx="11" cy="13" r="7"/><circle cx="18" cy="5.8" r="1.7"/>',
+    mazziere: '<rect x="5" y="6" width="10" height="14" rx="2" transform="rotate(-10 10 13)"/><rect x="10" y="4" width="10" height="14" rx="2" transform="rotate(10 15 11)"/>',
+    nobile: '<path d="M4 18.5h16L21 8l-5 4-4-7-4 7-5-4z"/>',
+    soglia: '<circle cx="9.5" cy="9.5" r="3.4"/><circle cx="14.5" cy="9.5" r="3.4"/><circle cx="9.5" cy="14.5" r="3.4"/><circle cx="14.5" cy="14.5" r="3.4"/><path d="M12 12.5c0 4 1.5 6 4 8.5"/>',
+    ripescaggio: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.6"/><path d="M6 6l3.4 3.4M18 6l-3.4 3.4M6 18l3.4-3.4M18 18l-3.4-3.4"/>',
+    trofeo: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6M10 17h4"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    croce: '<path d="M6 6l12 12M18 6L6 18"/>',
+    piu: '<path d="M12 5v14M5 12h14"/>',
+  };
+  const HEART_PATH = "M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z";
+
+  /** `small`: il segno piccolo sotto un medaglione (spunta o croce), piu' marcato. */
+  function climbIcon(id, small = false) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${small ? 2.6 : 1.7}" stroke-linecap="round" ` +
+      `stroke-linejoin="round" aria-hidden="true" focusable="false"${small ? ' width="12" height="12"' : ""}>${CLIMB_ICONS[id] || ""}</svg>`;
+  }
+
+  const livesLabel = (n, total) => t(n === 1 ? "climb.lives_one" : "climb.lives_many", { n: num(n), total: num(total) });
+
+  function heartsHtml(n, total) {
+    let hearts = "";
+    for (let i = 0; i < total; i++) {
+      hearts += `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="heart${i < n ? "" : " off"}" d="${HEART_PATH}"/></svg>`;
+    }
+    return `<span class="lives" role="img" aria-label="${escapeHtml(livesLabel(n, total))}">${hearts}</span>`;
+  }
+
+  /** I nomi di un talismano o della carta azione. */
+  function climbName(id) {
+    const C = climbMod();
+    const def = C && (C.TALISMAN[id] || C.ACTION[id]);
+    return def ? L(def.name) : "";
+  }
+
+  const climbText = (id) => {
+    const C = climbMod();
+    const def = C && (C.TALISMAN[id] || C.ACTION[id]);
+    return def ? L(def.text) : "";
+  };
+
+  /* --- il salvataggio: trans.climb, letto senza fidarsi (parseRun) --- */
+
+  function readClimb() {
+    const C = climbMod();
+    return C ? C.parseRun(store.get("climb", "")) : null;
+  }
+
+  function saveClimb(run) {
+    app.climbRun = run;
+    store.set("climb", JSON.stringify(run));
+    return run;
+  }
+
+  /** La salita da continuare: quella salvata, se non e' finita. */
+  function activeClimb() {
+    const run = readClimb();
+    return run && !run.end ? run : null;
+  }
+
+  /** All'avvio: se l'app e' stata chiusa a meta' di un tavolo, il tavolo vale come mancato. */
+  function reconcileClimb() {
+    const C = climbMod();
+    const run = readClimb();
+    if (!C || !run || !run.inTable || climbPlaying()) return;
+    saveClimb(C.forfeitTable(run));
+    toast(t("climb.forfeit_toast"));
+  }
+
+  /** Il tavolo che viene dopo: quello da giocare, o il prossimo mentre si scelgono i premi. */
+  const climbNext = (run) => (run.phase === "offers" ? Math.min(run.k + 1, climbMod().DUEL) : run.k);
+
+  const climbWhere = (run, index) => {
+    const C = climbMod();
+    return index === C.DUEL ? t("climb.sub_duel") : t("climb.sub_now", { n: num(index + 1), total: num(C.DUEL) });
+  };
+
+  /* --- la fascia in home --- */
+
+  function renderHomeClimb() {
+    const C = climbMod();
+    const on = climbAvailable();
+    $("climbPanel").hidden = !on;
+    if (!on) return;
+    const run = activeClimb();
+    $("climbSub").hidden = !!run;
+    $("climbNow").hidden = !run;
+    if (run) {
+      $("climbNowText").textContent = climbWhere(run, climbNext(run));
+      $("climbNowLives").innerHTML = heartsHtml(run.lives, C.LIVES);
+    } else {
+      $("climbSub").textContent = t("climb.sub_new");
+    }
+    $("climbCta").textContent = t(run ? "camp.continue" : "camp.play");
+  }
+
+  /* --- la mappa --- */
+
+  function openClimb() {
+    const C = climbMod();
+    if (!climbAvailable()) return;
+    app.climbRun = activeClimb() || C.newRun();
+    showClimb();
+  }
+
+  function showClimb() {
+    app.view = "climb";
+    showScreen("climb");
+    renderClimb();
+    resumeClimb();
+  }
+
+  /** Un pulsante-icona per un talismano o per la carta azione: si tocca per leggerlo. */
+  function climbSlot(id, action) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "slot" + (action ? " action" : "");
+    el.innerHTML = `<span class="tile-icon" aria-hidden="true">${climbIcon(id)}</span><span class="slot-name">${escapeHtml(climbName(id))}</span>`;
+    el.setAttribute("aria-label", `${climbName(id)}: ${climbText(id)}`);
+    el.onclick = () => openClimbTal(id);
+    return el;
+  }
+
+  function climbEmptySlot() {
+    const el = document.createElement("span");
+    el.className = "slot empty";
+    el.innerHTML = `<span class="tile-icon" aria-hidden="true">${climbIcon("piu")}</span><span class="slot-name">${escapeHtml(t("climb.empty"))}</span>`;
+    return el;
+  }
+
+  function renderClimb() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run) return;
+    const next = climbNext(run);
+    const def = C.TABLES[next];
+    const duel = next === C.DUEL;
+
+    $("climbSummary").innerHTML = `${escapeHtml(climbWhere(run, next))} · ${heartsHtml(run.lives, C.LIVES)}`;
+    $("climbBar").style.width = Math.round((100 * C.tablesCleared(run)) / C.DUEL) + "%";
+    $("climbCode").textContent = t("climb.code", { code: run.code });
+    $("climbZone").textContent = duel ? L(def.title) : `${t("climb.table_n", { n: num(next + 1) })} · ${L(def.zone)}`;
+    $("climbHint").textContent = duel ? t("climb.hint_duel", { edge: num(C.DUEL_EDGE) }) : t("climb.hint", { need: num(def.need) });
+
+    // Il sentiero: i tavoli una volta in alto e una in basso, come nella campagna.
+    const nodes = C.nodes(run);
+    const points = nodes.map((_, i) => ({ x: ((i + 0.5) * 100) / nodes.length, y: i % 2 ? 62 : 30 }));
+    const path = $("climbPath");
+    path.innerHTML = trailSvg(points);
+    nodes.forEach((node, i) => {
+      const table = C.TABLES[i];
+      const isDuel = i === C.DUEL;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "camp-mission " + node.state;
+      card.disabled = node.state !== "now" || !!run.end;
+      card.style.left = points[i].x + "%";
+      card.style.top = points[i].y + "%";
+      const state = node.state === "done" ? t("climb.st_done", { points: num(node.points) })
+        : node.state === "missed" ? t("climb.st_missed", { points: num(node.points) })
+          : t(node.state === "now" ? "climb.st_now" : "climb.st_locked");
+      card.setAttribute("aria-label", `${isDuel ? L(table.title) : t("climb.table_n", { n: num(i + 1) })} · ${state}`);
+      const small = (id) => climbIcon(id, true);
+      const under = node.state === "done" ? `${small("check")} <b>${num(node.points)}</b>`
+        : node.state === "missed" ? `${small("croce")} <b>${num(node.points)}</b>`
+          : isDuel ? `<b>${escapeHtml(t("climb.duel_word"))}</b>`
+            : `<b>${num(node.need)}</b> <span class="m-unit">${escapeHtml(t("climb.pts"))}</span>`;
+      card.innerHTML =
+        `<span class="disc m-disc">${isDuel ? climbIcon("trofeo") : num(i + 1)}</span>` +
+        `<span class="m-need">${under}</span>` +
+        `<span class="m-title">${escapeHtml(L(table.title))}</span>`;
+      card.onclick = openClimbBrief;
+      path.appendChild(card);
+    });
+
+    // I talismani che hai (cinque posti) e la carta azione (uno).
+    const slots = $("climbSlots");
+    slots.innerHTML = "";
+    run.owned.forEach((id) => slots.appendChild(climbSlot(id, false)));
+    for (let i = run.owned.length; i < C.MAX_TALISMANS; i++) slots.appendChild(climbEmptySlot());
+    $("climbKitN").textContent = t("climb.kit_n", { n: num(run.owned.length), max: num(C.MAX_TALISMANS) });
+    const action = $("climbAction");
+    action.innerHTML = "";
+    action.appendChild(run.actions.length ? climbSlot(run.actions[0], true) : climbEmptySlot());
+
+    // Sul telefono in orizzontale le caselle salgono nella riga del titolo, solo icone.
+    const mini = $("climbMini");
+    mini.innerHTML = "";
+    const miniSlot = (id, action2) => {
+      const el = document.createElement(id ? "button" : "span");
+      el.className = "mini-slot" + (action2 ? " action" : "") + (id ? "" : " empty");
+      el.innerHTML = `<span class="tile-icon" aria-hidden="true">${climbIcon(id || "piu")}</span>`;
+      if (id) {
+        el.type = "button";
+        el.title = climbName(id);
+        el.setAttribute("aria-label", `${climbName(id)}: ${climbText(id)}`);
+        el.onclick = () => openClimbTal(id);
+      } else {
+        el.setAttribute("aria-hidden", "true");
+      }
+      return el;
+    };
+    run.owned.forEach((id) => mini.appendChild(miniSlot(id, false)));
+    for (let i = run.owned.length; i < C.MAX_TALISMANS; i++) mini.appendChild(miniSlot(null, false));
+    const sep = document.createElement("span");
+    sep.className = "mini-sep";
+    sep.setAttribute("aria-hidden", "true");
+    mini.appendChild(sep);
+    mini.appendChild(miniSlot(run.actions[0] || null, true));
+
+    const go = $("btnClimbGo");
+    go.hidden = !!run.end;
+    go.textContent = run.phase !== "map" ? t("camp.continue") : duel ? t("climb.go_duel") : t("climb.go", { n: num(next + 1) });
+  }
+
+  /** Quello che resta in sospeso (l'esito, i premi, la fine) si riapre da solo. */
+  function resumeClimb() {
+    const run = app.climbRun;
+    if (!run) return;
+    closeClimbOverlays();
+    if (run.phase === "result") {
+      fillClimbResult();
+      $("climbResultOverlay").hidden = false;
+    } else if (run.phase === "offers") {
+      openClimbOffers();
+    } else if (run.phase === "done") {
+      openClimbEnd();
+    }
+  }
+
+  function closeClimbOverlays() {
+    for (const id of ["climbBriefOverlay", "climbResultOverlay", "climbOffersOverlay", "climbReplaceOverlay", "climbEndOverlay", "climbTalOverlay"]) {
+      $(id).hidden = true;
+    }
+  }
+
+  /* --- prima del tavolo --- */
+
+  const joinNames = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${t("climb.and")} ${names[names.length - 1]}`);
+
+  function openClimbBrief() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || run.phase !== "map" || run.end) return;
+    const def = C.TABLES[run.k];
+    const duel = !!def.duel;
+    $("climbBriefMedal").innerHTML = duel ? climbIcon("trofeo") : num(run.k + 1);
+    $("climbBriefEye").textContent = duel ? t("climb.duel_eye") : L(def.zone);
+    $("climbBriefMeta").textContent = t("camp.format", { rounds: def.schedule.length, players: def.opponents.length + 1 });
+    $("climbBriefTitle").textContent = duel ? L(def.title) : t("climb.table_n", { n: num(run.k + 1) });
+    $("climbBriefStory").textContent = duel
+      ? t("climb.duel_story", { edge: num(C.DUEL_EDGE) })
+      : t("climb.vs", { names: joinNames(def.opponents.map(([name]) => name)) });
+
+    // I round che cambiano le regole, poi i modificatori e le carte speciali del tavolo.
+    const notes = [];
+    def.schedule.forEach(([, kind], i) => {
+      const key = { blind: "climb.note_blind", no_trump: "climb.note_no_trump", misere: "climb.note_misere" }[kind];
+      if (!key) return;
+      const round = i === def.schedule.length - 1 ? t("climb.round_last") : t("climb.round_n", { n: num(i + 1) });
+      notes.push(t(key, { round }));
+    });
+    notes.push(...missionNotes({ specials: def.specials, modifiers: def.modifiers }));
+    const list = $("climbBriefNotes");
+    list.innerHTML = "";
+    for (const note of notes) {
+      const li = document.createElement("li");
+      li.textContent = note;
+      list.appendChild(li);
+    }
+    list.hidden = notes.length === 0;
+
+    const goal = $("climbBriefGoal");
+    goal.innerHTML = "";
+    const li = document.createElement("li");
+    li.textContent = duel ? t("climb.duel_goal", { edge: num(C.DUEL_EDGE) }) : t("climb.brief_goal", { need: num(def.need) });
+    goal.appendChild(li);
+
+    const tal = $("climbBriefTal");
+    tal.innerHTML = "";
+    for (const id of run.owned) {
+      const item = document.createElement("li");
+      item.innerHTML = `${climbIcon(id)}${escapeHtml(climbName(id))}`;
+      tal.appendChild(item);
+    }
+    $("climbBriefTalH").hidden = !run.owned.length;
+    tal.hidden = !run.owned.length;
+    $("climbBriefOverlay").hidden = false;
+  }
+
+  function closeClimbBrief() {
+    $("climbBriefOverlay").hidden = true;
+  }
+
+  /* --- il tavolo --- */
+
+  /** Si gioca nella pagina, contro i bot, come una missione. Da qui uscire senza finire costa il tavolo. */
+  function startClimbTable() {
+    const C = climbMod();
+    let run = app.climbRun;
+    if (!C || !run || run.phase !== "map" || run.end || !climbAvailable()) return;
+    run = saveClimb(C.startTable(run));
+    closeClimbOverlays();
+    closeGoals();
+    if (app.link) app.link.close();
+    app.run = { climb: true, k: run.k, result: null, live: null, done: false };
+    app.state = null;
+    app.wantConnection = false;
+    app.offline = false;
+    const name = homeName() || app.name || t("camp.you");
+    app.link = window.TRANS_TRANSPORT.create({
+      climb: run,
+      onOpen: () => send({ type: "join", room: null, name, player_id: null, secret: null, look: visibleLook() }),
+      onMessage: handleMessage,
+      onClose: (reason) => {
+        if (!reason || !reason.fatal) return;
+        toast(reason.message ? tr(reason.message) : t("conn.closed"), "error");
+        leaveClimbTable(false);
+      },
+    });
+  }
+
+  /** Il cartellino in alto: punti di adesso, soglia e vite. */
+  function fillClimbChip() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!climbPlaying() || !C || !run) return;
+    const live = app.run.live;
+    const points = live ? live.points : 0;
+    const need = live ? live.need : C.needFor(run.k, 0);
+    const chip = $("chipGoal");
+    chip.innerHTML = `${escapeHtml(t("climb.chip", { points: num(points), need: num(need) }))} ${heartsHtml(run.lives, C.LIVES)}`;
+    chip.setAttribute("aria-label", t("climb.chip_label", { points: num(points), need: num(need), lives: livesLabel(run.lives, C.LIVES) }));
+    chip.removeAttribute("title");
+    $("chipRoom").textContent = run.k === C.DUEL ? t("climb.room_duel") : t("climb.room_chip", { n: num(run.k + 1) });
+  }
+
+  /** A ogni round il tavolo dice i punti di adesso e quali bonus sono appena scattati. */
+  function climbProgress(msg) {
+    app.run.live = { points: Number(msg.points) || 0, need: Number(msg.need) || 0, rounds: Number(msg.rounds) || 0 };
+    fillClimbChip();
+    bonusToast(msg.fresh);
+  }
+
+  function bonusToast(fresh) {
+    const C = climbMod();
+    if (!C || !Array.isArray(fresh) || !fresh.length) return;
+    const stack = $("bonusStack");
+    let shown = false;
+    for (const bonus of fresh) {
+      if (!bonus || !C.TALISMAN[bonus.id]) continue;
+      const el = document.createElement("div");
+      el.className = "bonus-toast";
+      el.innerHTML = `${climbIcon(bonus.id)}<span>${escapeHtml(climbName(bonus.id))}</span><b>+${num(bonus.points)}</b>`;
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+      shown = true;
+    }
+    if (shown) feel.play("star");
+  }
+
+  /* --- l'esito --- */
+
+  /** Il tavolo e' finito: l'esito si salva subito, poi si mostra. */
+  function climbResult(msg) {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || run.phase !== "map") return; // il tavolo giusto lo controlla handleMessage
+    saveClimb(C.recordTable(run, msg));
+    app.run.done = true;
+    fillClimbResult();
+    if (app.state) render();
+    const pending = app.climbRun.pending;
+    if (pending) later(pending.pass ? "unlock" : "miss", reducedMotion() ? 200 : 500);
+    syncStats(true, RESULT_SETTLED_MS);
+  }
+
+  function sumRow(cls, iconId, name, note, points) {
+    const li = document.createElement("li");
+    li.className = cls;
+    li.innerHTML =
+      (iconId ? `<span class="sum-ico">${climbIcon(iconId)}</span>` : "") +
+      `<span class="sum-name">${escapeHtml(name)}${note ? `<span class="sum-n">${escapeHtml(note)}</span>` : ""}</span>` +
+      `<span class="sum-pts">${points}</span>`;
+    return li;
+  }
+
+  /** Quanto e' scattato un talismano, nella sua unita': «3 volte», «2 prese». */
+  function climbCount(id, count) {
+    const unit = climbMod().TALISMAN[id].unit;
+    if (unit === "none") return "";
+    if (unit === "tricks") return t(count === 1 ? "climb.u_tricks_one" : "climb.u_tricks", { n: num(count) });
+    return t(count === 1 ? "climb.u_times_one" : "climb.u_times", { n: num(count) });
+  }
+
+  function fillClimbResult() {
+    const C = climbMod();
+    const run = app.climbRun;
+    const p = run && run.pending;
+    if (!C || !p) return;
+    const def = C.TABLES[p.k];
+    const duel = !!def.duel;
+    const rescue = C.canRescue(run);
+    const after = p.pass ? run.lives : run.lives - 1;
+
+    $("climbResultTitle").textContent = t(p.pass ? (duel ? "climb.duel_won" : "climb.win_t") : duel ? "climb.duel_lost" : "climb.fail_t");
+    $("climbResultTitle").classList.toggle("won", p.pass);
+    $("climbResultWhere").textContent = duel ? t("climb.duel_where", { n: num(p.attempt + 1) }) : `${t("climb.table_n", { n: num(p.k + 1) })} · ${L(def.zone)}`;
+
+    const sum = $("climbSum");
+    sum.innerHTML = "";
+    sum.appendChild(sumRow("base", null, t("climb.base"), "", num(p.base)));
+    for (const line of p.lines) sum.appendChild(sumRow("", line.id, climbName(line.id), climbCount(line.id, line.count), "+" + num(line.points)));
+    if (p.rescued) sum.appendChild(sumRow("", "ripescaggio", climbName("ripescaggio"), "", "+" + num(C.RESCUE_POINTS)));
+    sum.appendChild(sumRow("total", null, t("climb.total"), "", num(p.points)));
+
+    const ripe = $("climbRipe");
+    ripe.hidden = !rescue;
+    if (rescue) {
+      ripe.innerHTML = `<span class="tile-icon" aria-hidden="true">${climbIcon("ripescaggio")}</span><span><b>${escapeHtml(climbName("ripescaggio"))}</b>` +
+        `<span>${escapeHtml(t(duel ? "climb.ripe_line_duel" : "climb.ripe_line", { n: num(p.points + C.RESCUE_POINTS) }))}</span></span>`;
+    }
+
+    // Il calibro: i punti contro la soglia (nel duello, contro il Maestro piu' il vantaggio).
+    $("climbGaugeBox").className = "gauge-box " + (p.pass ? "good" : "bad");
+    $("climbGaugeLabel").textContent = t(duel ? "climb.you" : "climb.table_pts");
+    $("climbGaugeNum").textContent = num(p.points);
+    const top = Math.max(p.points, p.need, 1) * 1.18;
+    $("climbGaugeFill").style.width = ((100 * p.points) / top).toFixed(1) + "%";
+    $("climbGaugeMark").style.left = ((100 * p.need) / top).toFixed(1) + "%";
+    const master = Number(p.master) || 0;
+    let need = duel ? t("climb.duel_need", { total: num(master + C.DUEL_EDGE), score: num(master), edge: num(C.DUEL_EDGE) }) : t("climb.target", { n: num(p.need) });
+    if (!p.pass) need += " · " + t("climb.short", { n: num(p.need - p.points) });
+    $("climbGaugeNeed").textContent = need;
+    $("climbGaugeLives").innerHTML = heartsHtml(rescue ? run.lives : after, C.LIVES);
+    $("climbGaugeNote").textContent = rescue ? t("climb.lose_if") : p.pass ? "" : t("climb.lose_life", { from: num(run.lives), to: num(after) });
+
+    // Un solo pulsante d'oro, quello da toccare adesso.
+    const skip = $("btnClimbSkip");
+    skip.hidden = true;
+    let label;
+    if (rescue) {
+      label = t("climb.ripe_use");
+      skip.textContent = t("climb.ripe_skip");
+      skip.hidden = false;
+    } else if (p.pass) {
+      label = t(duel ? "camp.continue" : "climb.reward");
+    } else if (after === 0) {
+      label = t("camp.continue");
+    } else if (duel) {
+      label = t("climb.rematch");
+      skip.textContent = t("climb.quit");
+      skip.hidden = false;
+    } else {
+      label = t("climb.reward");
+    }
+    $("btnClimbNext").textContent = label;
+  }
+
+  /** «Usa il Ripescaggio» se serve, se no si chiude l'esito. */
+  function onClimbNext() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || run.phase !== "result") return;
+    if (C.canRescue(run)) {
+      saveClimb(C.useRescue(run));
+      fillClimbResult();
+      feel.play("unlock");
+      return;
+    }
+    settleClimb();
+  }
+
+  /** Il pulsante piccolo: non usare il Ripescaggio (perdi la vita) o lasciare la salita dopo il duello perso. */
+  function onClimbSkip() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || run.phase !== "result") return;
+    if (C.canRescue(run)) settleClimb();
+    else {
+      saveClimb(C.abandon(run));
+      leaveClimbTable(false);
+    }
+  }
+
+  /** L'esito e' chiuso: una vita in meno se mancato, poi i premi, la rivincita o la fine. */
+  function settleClimb() {
+    const C = climbMod();
+    const before = app.climbRun;
+    const run = saveClimb(C.settle(before));
+    // Duello perso con vite ancora in mano: si gioca subito la rivincita, con un'altra mano.
+    if (run.phase === "map" && run.k === C.DUEL && !run.end) {
+      startClimbTable();
+      return;
+    }
+    leaveClimbTable(false);
+  }
+
+  /** Si torna alla mappa. Con `forfeit` il tavolo lasciato a meta' vale come mancato. */
+  function leaveClimbTable(forfeit) {
+    const C = climbMod();
+    if (app.link) app.link.close();
+    app.link = null;
+    app.run = null;
+    app.state = null;
+    document.documentElement.classList.remove("climb-hud");
+    let run = app.climbRun || readClimb();
+    if (run && run.inTable) {
+      if (forfeit) {
+        run = C.forfeitTable(run);
+        toast(t("climb.forfeit_toast"));
+      } else {
+        run = { ...run, inTable: false };
+      }
+    }
+    if (run) saveClimb(run);
+    if (!run) { showHomeView(); return; }
+    showClimb();
+  }
+
+  /** «Esci» a un tavolo della scalata: a partita finita si torna alla mappa, a meta' costa il tavolo. */
+  function leaveClimb() {
+    if (app.run && app.run.done) {
+      leaveClimbTable(false);
+      return;
+    }
+    if (!window.confirm(t("climb.leave_confirm"))) return;
+    leaveClimbTable(true);
+  }
+
+  /* --- i premi --- */
+
+  function offerEl(id, pick = false) {
+    const C = climbMod();
+    const action = !!C.ACTION[id];
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "offer" + (action ? " action" : "") + (pick ? " pick" : "");
+    el.innerHTML =
+      `<span class="tile-icon" aria-hidden="true">${climbIcon(id)}</span>` +
+      `<span class="eyebrow offer-kind">${escapeHtml(t(action ? "climb.off_act" : "climb.off_tal"))}</span>` +
+      `<span class="offer-name">${escapeHtml(climbName(id))}</span>` +
+      `<span class="offer-text">${escapeHtml(climbText(id))}</span>`;
+    return el;
+  }
+
+  function openClimbOffers() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || run.phase !== "offers") return;
+    $("climbReplaceOverlay").hidden = true;
+    $("climbOffersEye").textContent = t("climb.off_eye", { n: num(run.k + 1) });
+    $("climbOffersSub").textContent = t("climb.off_sub", { max: num(C.MAX_TALISMANS) });
+    const box = $("climbOffers");
+    box.innerHTML = "";
+    for (const id of run.offers) {
+      const el = offerEl(id);
+      el.onclick = () => takeOffer(id);
+      box.appendChild(el);
+    }
+    const have = $("climbHave");
+    have.hidden = !run.owned.length;
+    have.innerHTML = `<b>${escapeHtml(t("climb.off_have"))}</b> ` +
+      run.owned.map((id) => `<span>${climbIcon(id)}${escapeHtml(climbName(id))}</span>`).join("");
+    // Con i cinque posti pieni si puo' anche non prendere niente.
+    $("btnClimbTakeNothing").hidden = run.owned.length < C.MAX_TALISMANS;
+    $("climbOffersOverlay").hidden = false;
+  }
+
+  function takeOffer(id) {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || run.phase !== "offers" || !run.offers.includes(id)) return;
+    // Un talismano in piu' dei cinque posti: prima si sceglie quale lasciare.
+    if (!C.ACTION[id] && run.owned.length >= C.MAX_TALISMANS) {
+      app.climbNew = id;
+      app.climbLeave = null;
+      openClimbReplace();
+      return;
+    }
+    saveClimb(C.pickOffer(run, id));
+    afterOffer(true);
+  }
+
+  function afterOffer(took) {
+    closeClimbOverlays();
+    renderClimb();
+    if (took) feel.play("star");
+  }
+
+  function openClimbReplace() {
+    const C = climbMod();
+    const run = app.climbRun;
+    const id = app.climbNew;
+    if (!C || !run || run.phase !== "offers" || !id) return;
+    $("climbOffersOverlay").hidden = true;
+    $("climbReplaceSub").textContent = t("climb.rep_sub", { name: climbName(id) });
+    const fresh = $("climbReplaceNew");
+    fresh.innerHTML = "";
+    const el = document.createElement("div");
+    el.className = "offer pick";
+    el.innerHTML =
+      `<span class="tile-icon" aria-hidden="true">${climbIcon(id)}</span><span class="col">` +
+      `<span class="eyebrow offer-kind">${escapeHtml(t("climb.off_tal"))}</span><span class="offer-name">${escapeHtml(climbName(id))}</span>` +
+      `<span class="offer-text">${escapeHtml(climbText(id))}</span></span>`;
+    fresh.appendChild(el);
+
+    const row = $("climbReplaceRow");
+    row.innerHTML = "";
+    for (const own of run.owned) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pickable" + (app.climbLeave === own ? " pick" : "");
+      btn.setAttribute("aria-pressed", String(app.climbLeave === own));
+      btn.innerHTML =
+        `<span class="tile-icon" aria-hidden="true">${climbIcon(own)}</span><span class="slot-name">${escapeHtml(climbName(own))}</span>` +
+        `<span class="leave">${app.climbLeave === own ? escapeHtml(t("climb.rep_leave")) : "&nbsp;"}</span>`;
+      btn.onclick = () => {
+        app.climbLeave = own;
+        openClimbReplace();
+      };
+      row.appendChild(btn);
+    }
+    $("btnClimbReplaceBack").textContent = t("climb.rep_skip", { name: climbName(id) });
+    const confirm = $("btnClimbReplace");
+    confirm.disabled = !app.climbLeave;
+    confirm.textContent = app.climbLeave ? t("climb.rep_leave_btn", { name: climbName(app.climbLeave) }) : t("climb.rep_leave");
+    $("climbReplaceOverlay").hidden = false;
+  }
+
+  function confirmClimbReplace() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || !app.climbNew || !app.climbLeave) return;
+    const next = C.pickOffer(run, app.climbNew, app.climbLeave);
+    if (next === run) return;
+    saveClimb(next);
+    app.climbNew = null;
+    app.climbLeave = null;
+    afterOffer(true);
+  }
+
+  /* --- la fine --- */
+
+  function openClimbEnd() {
+    const C = climbMod();
+    const run = app.climbRun;
+    if (!C || !run || !run.end) return;
+    const win = run.end.win;
+    const last = run.log[run.log.length - 1];
+    $("climbEndTitle").textContent = t(win ? "climb.end_win" : "climb.end_loss");
+    $("climbEndTitle").classList.toggle("won", win);
+    let lede;
+    if (win) lede = t("climb.end_win_sub", { n: num(run.attempt + 1) });
+    else if (run.lives > 0 || !last) lede = t("climb.end_left");
+    else if (last.k === C.DUEL) lede = t("climb.end_loss_duel", { points: num(last.points), need: num(last.need) });
+    else lede = t("climb.end_loss_table", { n: num(last.k + 1), zone: L(C.TABLES[last.k].zone), points: num(last.points), need: num(last.need) });
+    $("climbEndLede").textContent = lede;
+    $("climbEndTables").textContent = `${num(C.tablesCleared(run))} / ${num(C.DUEL)}`;
+    $("climbEndLives").innerHTML = heartsHtml(run.lives, C.LIVES);
+    $("climbEndCode").textContent = run.code;
+    const tal = $("climbEndTal");
+    tal.innerHTML = "";
+    for (const id of run.owned) {
+      const el = document.createElement("span");
+      el.className = "tile-icon";
+      el.title = climbName(id);
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", climbName(id));
+      el.innerHTML = climbIcon(id);
+      tal.appendChild(el);
+    }
+    $("climbEndTal").parentElement.hidden = !run.owned.length;
+    $("climbEndOverlay").hidden = false;
+  }
+
+  /** Una salita nuova: lo stesso codice (stesse mani e stessi premi) o uno a caso. */
+  function newClimb(sameCode) {
+    const C = climbMod();
+    const old = app.climbRun;
+    app.climbRun = sameCode && old ? C.newRun(old.code) : C.newRun();
+    closeClimbOverlays();
+    renderClimb();
+  }
+
+  /* --- la scheda di un talismano --- */
+
+  function openClimbTal(id) {
+    const run = app.climbRun;
+    if (!climbName(id)) return;
+    $("climbTalIcon").innerHTML = climbIcon(id);
+    $("climbTalName").textContent = climbName(id);
+    $("climbTalText").textContent = climbText(id);
+    const from = run && run.got ? run.got[id] : null;
+    $("climbTalMeta").textContent = from ? t("climb.tal_have", { n: num(from) }) : "";
+    $("climbTalMeta").hidden = !from;
+    $("climbTalOverlay").hidden = false;
+  }
+
+  function closeClimbTal() {
+    $("climbTalOverlay").hidden = true;
+  }
+
+  /** Cambiando lingua si rifa' quello che si vede della scalata. */
+  function refreshClimb() {
+    if (!climbMod()) return;
+    renderHomeClimb();
+    if (!$("screenClimb").hidden) renderClimb();
+    if (!$("climbBriefOverlay").hidden) openClimbBrief();
+    if (!$("climbResultOverlay").hidden) fillClimbResult();
+    if (!$("climbOffersOverlay").hidden) openClimbOffers();
+    if (!$("climbReplaceOverlay").hidden) openClimbReplace();
+    if (!$("climbEndOverlay").hidden) openClimbEnd();
+    if (climbPlaying()) fillClimbChip();
+  }
+
   /* ------------------------------------------------ statistiche e traguardi -- */
 
   const statsModule = () => window.TRANS_STATS || null;
@@ -3092,7 +3851,7 @@
       history.replaceState(null, "", location.pathname);
       showHomeView();
     }
-    $("btnLeave").onclick = () => (app.run ? leaveMission() : leaveTable());
+    $("btnLeave").onclick = () => (climbPlaying() ? leaveClimb() : app.run ? leaveMission() : leaveTable());
     // A fine partita il riquadro copre "Esci": la home ha il suo link, per tutti.
     $("btnEndHome").onclick = leaveTable;
 
@@ -3101,6 +3860,34 @@
     applyCards();
     $("campTitle").onclick = secretTap;
     $("btnCampaign").onclick = showCampaign;
+    // La Scalata: la fascia in home, la mappa e i riquadri (prima del tavolo, esito, premi, fine).
+    reconcileClimb();
+    renderHomeClimb();
+    $("btnClimb").onclick = openClimb;
+    $("btnClimbHome").onclick = () => { closeClimbOverlays(); showHomeView(); };
+    $("btnClimbGo").onclick = () => {
+      const run = app.climbRun;
+      if (run && run.phase === "map" && !run.end) openClimbBrief();
+      else resumeClimb();
+    };
+    $("btnClimbBriefStart").onclick = startClimbTable;
+    $("btnClimbBriefCancel").onclick = closeClimbBrief;
+    $("climbBriefOverlay").onclick = (e) => { if (e.target === $("climbBriefOverlay")) closeClimbBrief(); };
+    $("btnClimbNext").onclick = onClimbNext;
+    $("btnClimbSkip").onclick = onClimbSkip;
+    $("btnClimbTakeNothing").onclick = () => {
+      const C = climbMod();
+      if (!C || !app.climbRun) return;
+      saveClimb(C.pickOffer(app.climbRun, null));
+      afterOffer(false);
+    };
+    $("btnClimbReplace").onclick = confirmClimbReplace;
+    $("btnClimbReplaceBack").onclick = openClimbOffers;
+    $("btnClimbEndHome").onclick = () => { closeClimbOverlays(); showHomeView(); };
+    $("btnClimbAgain").onclick = () => newClimb(true);
+    $("btnClimbNew").onclick = () => newClimb(false);
+    $("btnClimbTalClose").onclick = closeClimbTal;
+    $("climbTalOverlay").onclick = (e) => { if (e.target === $("climbTalOverlay")) closeClimbTal(); };
     $("btnCampHome").onclick = showHomeView;
     $("btnStyle").onclick = openStyle;
     $("btnStyle").hidden = !campaignAvailable() || $("screenHome").hidden; // si parte dalla home
@@ -3188,6 +3975,7 @@
       fillLastTrick();
       fillPlayer();
       renderHomeCampaign();
+      refreshClimb();
       if (!$("screenCampaign").hidden) renderCampaign();
       if (!$("missionOverlay").hidden && pendingMission) openMission(pendingMission);
       if (!$("styleOverlay").hidden) fillStyle();
@@ -3224,6 +4012,8 @@
       closePlayer();
       closeChat();
       closeMission();
+      closeClimbBrief();
+      closeClimbTal();
       $("styleOverlay").hidden = true;
       $("specialOverlay").hidden = true;
       closeBadges();

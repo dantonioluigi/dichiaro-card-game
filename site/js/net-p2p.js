@@ -21,6 +21,7 @@
 import { Table, handleClientMessage, localTable, newRoomCode, silentSessions } from "./room.js";
 import { campaignTable } from "./campaign.js";
 import { dailyTable } from "./daily.js";
+import { climbTable } from "./climb.js";
 // Statistiche e traguardi: il modulo si presenta da solo in window.TRANS_STATS.
 import "./stats.js";
 import { trustedQuery } from "./params.js";
@@ -523,6 +524,7 @@ window.TRANS_TRANSPORT = {
     // Campagna, sfida del giorno e tavolo locale vivono nella pagina: niente broker, anche offline.
     if (handlers.mission) return campaignTable(handlers, handlers.mission);
     if (handlers.daily) return dailyTable(handlers, handlers.daily);
+    if (handlers.climb) return climbTable(handlers, handlers.climb);
     if (handlers.local) return localTable(handlers);
     if (typeof Peer === "undefined") {
       setTimeout(() => handlers.onClose({ fatal: true, message: "libreria di connessione non caricata" }), 0);

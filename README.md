@@ -9,7 +9,7 @@ Gioco di carte a **prese e dichiarazioni**: una via di mezzo fra briscola e tres
 dove il punto non è prendere tanto, ma prendere **esattamente quanto avevi detto**.
 
 Si gioca da soli contro bot con un nome e un carattere, con gli amici con un codice
-di 4 lettere, nella campagna, nella sfida del giorno e nella Partita speciale con
+di 4 lettere, nella campagna, nella Scalata, nella sfida del giorno e nella Partita speciale con
 Jolly, Fuga e Matto. Niente account, niente pubblicità, niente tracciamento; in
 italiano e in inglese.
 
@@ -18,7 +18,7 @@ italiano e in inglese.
 C'è anche l'**app Android**, la stessa cosa dentro un involucro: vedi
 [App Android](#app-android).
 
-Sito e app **non hanno un server**. Contro i bot, la campagna, la sfida del giorno e
+Sito e app **non hanno un server**. Contro i bot, la campagna, la Scalata, la sfida del giorno e
 la Partita speciale girano dentro la pagina, anche senza rete; con gli amici le carte
 viaggiano da telefono a telefono (o da browser a browser). Se vuoi ospitare le
 partite per conto tuo, nel repo c'è anche il server Python completo: vedi
@@ -37,6 +37,7 @@ partite per conto tuo, nel repo c'è anche il server Python completo: vedi
 | **Partita contro i bot** | 10 o 20 round, da 2 a 7 giocatori, bot di tre livelli. Anche senza rete. |
 | **Con gli amici** | Crea un tavolo e passa il codice di 4 lettere; i posti vuoti li prendono i bot. Chat rapida con frasi pronte ed emoji. |
 | **Campagna** | 30 missioni in 5 capitoli, 90 stelle, premi da sbloccare: titoli, tavoli colorati e mazzi nuovi. |
+| **La Scalata** | Otto tavoli e un duello col Maestro, tre vite e un premio da scegliere dopo ogni tavolo: talismani che cambiano il punteggio e una carta azione. Ogni salita ha il suo codice di 4 lettere. |
 | **Sfida del giorno** | Ogni giorno la stessa partita per tutti, e un distintivo al mese. |
 | **Partita speciale** | Tre carte in più nel mazzo (Jolly, Fuga, Matto) e un modificatore ogni tanto. |
 | **Statistiche e traguardi** | Partite, dichiarazioni centrate, record e 21 traguardi, contati solo sul dispositivo. |
@@ -184,6 +185,27 @@ come campi in più (`look`, solo id da `site/js/looks.js`): le versioni vecchie 
 ignorano e giocano lo stesso, quindi `PROTOCOL` non cambia. I re, le donne e i fanti
 li disegna `site/tools/figure.py`, che scrive i simboli SVG dentro `web/index.html`.
 
+
+### La Scalata
+
+Otto tavoli di difficoltà crescente e un duello finale col Maestro, contro i bot del
+circolo, del torneo e dei maestri. Ogni tavolo ha una **soglia di punti** (10, 20, 30, 40,
+45, 55, 60, 70): contano i punti della partita più i bonus dei **talismani**. Si hanno
+**tre vite**; un tavolo mancato ne costa una, ma la salita continua e il premio arriva
+lo stesso. Dopo ogni tavolo si sceglie **un premio su tre**: un talismano (se ne tengono
+cinque, uno nuovo ne sostituisce uno) o l'unica carta azione, il **Ripescaggio** (+6 punti
+a un tavolo appena giocato, una volta). Il duello si vince battendo il Maestro, che parte
+con 40 punti di vantaggio; perso, costa una vita e si rigioca con un'altra mano.
+
+Ogni salita ha un **codice** di 4 lettere che decide mani e premi: lo stesso codice è la
+stessa salita. Lasciare un tavolo a metà (o chiudere l'app) lo fa contare come mancato.
+La salita si salva sul dispositivo (`trans.climb`) a ogni passo.
+
+Tavoli, talismani e regole stanno in `site/js/climb.js`, un modulo puro; `site/tests/climb.mjs`
+li prova (ogni bonus su partite costruite a mano, vite, duello, salvataggio, ogni tavolo
+giocato fino in fondo). I valori dei talismani sono stati tarati facendo giocare migliaia
+di salite ai bot: nessun talismano sposta la vittoria di più di due punti percentuali.
+
 ### Sfida del giorno
 
 Ogni giorno una partita uguale per tutti: stesse carte, stessi bot e stesse risposte
@@ -306,7 +328,7 @@ caricamento). Non committarlo.
 
 **Cosa cambia rispetto al sito:**
 
-- **Senza rete** si gioca contro i bot, la campagna, la sfida del giorno e la
+- **Senza rete** si gioca contro i bot, la campagna, la Scalata, la sfida del giorno e la
   Partita speciale. Con gli amici serve la rete.
 - **Il link d'invito non apre l'app.** Punta al sito pubblico, quindi chi lo
   riceve lo apre nel browser. Dentro l'app si entra col codice a 4 lettere.
@@ -386,7 +408,7 @@ Ci sono due modi di far girare Dichiaro, e fanno cose diverse.
 ### Senza server, su GitHub Pages
 
 È la versione pubblicata, ed è quella dentro l'app: motore, regole e bot girano
-**dentro il browser**. Contro i bot, la campagna, la sfida e la Partita speciale si
+**dentro il browser**. Contro i bot, la campagna, la Scalata, la sfida e la Partita speciale si
 giocano tutte nella pagina (`localTable`), senza rete. Con gli amici i giocatori si
 collegano fra loro in WebRTC: chi apre la stanza fa da arbitro per tutti, e il link
 contiene il codice del tavolo. Nessun processo da tenere acceso, nessun costo.

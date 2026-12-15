@@ -999,7 +999,7 @@ export function cleanEquipped(raw, progress) {
 
 // Durante una missione il tavolo lo guida la campagna: niente lobby, niente
 // rivincita o ritorno in lobby dal tavolo (li fa la schermata della campagna).
-const NOT_IN_A_MISSION = new Set(["add_bot", "remove_player", "set_mode", "set_special", "start", "rematch", "new_game"]);
+export const NOT_IN_A_MISSION = new Set(["add_bot", "remove_player", "set_mode", "set_special", "start", "rematch", "new_game"]);
 
 /** Il tavolo di una missione della campagna (vedi missionTable). */
 export function campaignTable(handlers, missionId) {

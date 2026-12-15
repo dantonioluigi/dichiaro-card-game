@@ -131,6 +131,10 @@ let campaignLink = null;
 let campaignHandlers = null;
 let offlineLink = null;
 let offlineHandlers = null;
+// La Scalata, quando il test la carica: i suoi tavoli veri.
+let climbModule = null;
+let climbLink = null;
+let climbHandlers = null;
 // La sfida del giorno, quando il test la carica: il suo tavolo vero. Le mani
 // si fotografano appena il tavolo parte, prima che un bot giochi.
 let dailyModule = null;
@@ -152,6 +156,11 @@ window.TRANS_TRANSPORT = {
         close() { link.close(); },
       };
       return dailyLink;
+    }
+    if (handlers.climb && climbModule) {
+      climbHandlers = handlers;
+      climbLink = climbModule.climbTable(handlers, handlers.climb);
+      return climbLink;
     }
     if (handlers.mission && campaignModule) {
       campaignHandlers = handlers;
@@ -1545,6 +1554,229 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
 function renderCampaignAgain() {
   click("btnCampHome");
   click("btnCampaign");
+}
+
+/* ---------------------------------------------------------------- scalata */
+
+{
+  const saved = () => JSON.parse(localStore.get("trans.climb") || "null");
+  const text = (id) => String(prop(id, "textContent"));
+  const html = (id) => String(prop(id, "innerHTML"));
+  globalThis.confirm = () => true;
+
+  // Col server Python il modulo non c'e': niente fascia in home.
+  localStore.delete("trans.climb");
+  await openOnHome();
+  check(prop("climbPanel", "hidden") === true, "senza il modulo della scalata la fascia in home c'e' lo stesso");
+
+  climbModule = await import("../js/climb.js"); // mette window.TRANS_CLIMB
+  const C = climbModule;
+  await openOnHome();
+  check(prop("climbPanel", "hidden") === false, "in home manca la fascia della scalata");
+  check(prop("climbNow", "hidden") === true && prop("climbSub", "hidden") === false && text("climbSub").startsWith("Tre vite.") && text("climbCta") === "Gioca",
+        `scalata nuova in home: ${text("climbSub")} / ${text("climbCta")}`);
+
+  // La mappa di una salita nuova: nove tavoli, il primo da giocare. Non si salva finche' non si gioca.
+  created.length = 0;
+  click("btnClimb");
+  check(prop("screenClimb", "hidden") === false && prop("screenHome", "hidden") === true, "la fascia non apre la mappa");
+  check(/^Codice [A-Z0-9]{4}$/.test(text("climbCode")), `codice della salita: ${text("climbCode")}`);
+  const nodes = created.filter((x) => typeof x.className === "string" && x.className.split(" ")[0] === "camp-mission");
+  check(nodes.length === 9 && nodes[0].className.endsWith(" now") && nodes[0].disabled === false && nodes.slice(1).every((x) => x.disabled === true && x.className.endsWith(" locked")),
+        `i nove tavoli: ${nodes.map((x) => x.className + (x.disabled ? "!" : ""))}`);
+  check(text("btnClimbGo") === "Gioca il tavolo 1" && text("climbKitN") === "0 su 5" && localStore.get("trans.climb") === undefined,
+        `salita nuova: ${text("btnClimbGo")} / ${text("climbKitN")} / salvata ${localStore.get("trans.climb")}`);
+
+  // Prima del tavolo: chi c'e', che cosa serve. Annulla non fa partire niente.
+  click("btnClimbGo");
+  check(prop("climbBriefOverlay", "hidden") === false && text("climbBriefTitle") === "Tavolo 1" && text("climbBriefStory") === "Contro Nonna Pina, Zio Tonino e Il Ragioniere.",
+        `scheda del tavolo: ${text("climbBriefTitle")} / ${text("climbBriefStory")}`);
+  check(created.some((x) => String(x.textContent).startsWith("10 punti: quelli della partita")), "la scheda non dice la soglia");
+  click("btnClimbBriefCancel");
+  check(prop("climbBriefOverlay", "hidden") === true && localStore.get("trans.climb") === undefined, "«Annulla» non chiude la scheda, o salva la salita");
+
+  // Si gioca: il cartellino d'avorio dice punti, soglia e vite; Esci a meta' costa il tavolo.
+  click("btnClimbGo");
+  click("btnClimbBriefStart");
+  check(await until(() => prop("screenGame", "hidden") === false), "il tavolo della scalata non parte");
+  check(saved().inTable === true && saved().phase === "map", "giocando, la salita non risulta a un tavolo");
+  check(prop("climbResultOverlay", "hidden") === true && prop("climbOffersOverlay", "hidden") === true, "al tavolo, prima della fine, c'e' un riquadro dell'esito o dei premi");
+  check(prop("chipGoal", "hidden") === false && prop("chipRoom", "textContent") === "Scalata · tavolo 1" && html("chipGoal").startsWith("0 su 10 "),
+        `cartellini alla scalata: ${prop("chipRoom", "textContent")} / ${html("chipGoal")}`);
+  check(String(prop("chipGoal", "attr:aria-label")).startsWith("0 punti su 10 · 3 vite su 3"), `etichetta del cartellino: ${prop("chipGoal", "attr:aria-label")}`);
+  created.length = 0;
+  climbHandlers.onMessage({ type: "climb_progress", k: 0, rounds: 1, points: 24, need: 10, base: 17, lines: [], fresh: [{ id: "serie", points: 7 }, { id: "ferma", points: 2 }] });
+  check(html("chipGoal").startsWith("24 su 10 "), `i punti non si aggiornano: ${html("chipGoal")}`);
+  const toasts = created.filter((x) => x.className === "bonus-toast");
+  check(toasts.length === 2 && String(toasts[0].innerHTML).includes("<span>Serie</span><b>+7</b>") && String(toasts[1].innerHTML).includes("<span>Mano ferma</span><b>+2</b>"),
+        `bonus scattati: ${toasts.map((x) => x.innerHTML)}`);
+  climbHandlers.onMessage({ type: "climb_progress", k: 5, rounds: 1, points: 99, need: 10, fresh: [] });
+  check(html("chipGoal").startsWith("24 su 10 "), "il cartellino prende i punti di un altro tavolo");
+
+  // Il tavolo vero, giocato fino in fondo: arriva l'esito della scalata, non quello della campagna.
+  const table = climbLink.table;
+  check(table.seats.slice(1).map((x) => x.name).join() === "Nonna Pina,Zio Tonino,Il Ragioniere", "avversari della scalata sbagliati");
+  let guard = 0;
+  while (!table.game.isOver) {
+    if (++guard > 5000) throw new Error("il tavolo della scalata non finisce");
+    const game = table.game;
+    if (game.phase === "round_over") { climbLink.send({ type: "next_round" }); continue; }
+    bots.act(game, game.currentActor());
+    table.broadcast();
+  }
+  check(await until(() => prop("climbResultOverlay", "hidden") === false), "a fine tavolo non compare l'esito della scalata");
+  check(prop("campResultOverlay", "hidden") === true && prop("endOverlay", "hidden") === true, "alla scalata compaiono anche l'esito della campagna o la fine partita");
+  check(saved().phase === "result" && saved().inTable === false && saved().pending.k === 0, "l'esito del tavolo non e' stato salvato");
+  const tableOutcome = saved().pending.pass;
+  check(text("climbResultTitle") === (tableOutcome ? "Tavolo superato" : "Tavolo mancato") && text("btnClimbNext") === "Scegli il premio ›" && prop("btnClimbSkip", "hidden") === true,
+        `esito del primo tavolo: ${text("climbResultTitle")} / ${text("btnClimbNext")}`);
+
+  // Chiuso l'esito: tre premi (anche dopo un tavolo mancato); uno solo.
+  created.length = 0;
+  click("btnClimbNext");
+  check(prop("screenClimb", "hidden") === false && prop("climbOffersOverlay", "hidden") === false && prop("climbResultOverlay", "hidden") === true, "chiuso l'esito non si va ai premi");
+  check(saved().phase === "offers" && saved().lives === (tableOutcome ? 3 : 2) && saved().offers.length === 3, `dopo il primo tavolo: ${JSON.stringify(saved())}`);
+  const offers = created.filter((x) => typeof x.className === "string" && x.className.split(" ")[0] === "offer");
+  check(offers.length === 3, `premi offerti: ${offers.length}`);
+  check(prop("btnClimbTakeNothing", "hidden") === true, "«Non prendo niente» compare con i posti liberi");
+  offers[0].onclick();
+  check(prop("climbOffersOverlay", "hidden") === true && saved().phase === "map" && saved().k === 1 && saved().owned.length + saved().actions.length === 1,
+        `preso un premio: ${JSON.stringify(saved())}`);
+  check(text("btnClimbGo") === "Gioca il tavolo 2", `dopo il premio: ${text("btnClimbGo")}`);
+
+  // Esci a meta' tavolo: se non confermi resti; se confermi il tavolo e' mancato (una vita) e i premi arrivano lo stesso.
+  const lives = saved().lives;
+  click("btnClimbGo");
+  click("btnClimbBriefStart");
+  check(await until(() => prop("screenGame", "hidden") === false), "il secondo tavolo non parte");
+  globalThis.confirm = () => false;
+  click("btnLeave");
+  check(prop("screenGame", "hidden") === false && saved().inTable === true && saved().lives === lives, "«Esci» senza conferma lascia il tavolo");
+  globalThis.confirm = () => true;
+  click("btnLeave");
+  check(prop("screenClimb", "hidden") === false && prop("screenGame", "hidden") === true, "«Esci» non riporta alla mappa");
+  check(saved().lives === lives - 1 && saved().phase === "offers" && saved().inTable === false && saved().log.at(-1).forfeit === undefined && saved().log.at(-1).pass === false,
+        `tavolo lasciato: ${JSON.stringify(saved())}`);
+  check(prop("climbOffersOverlay", "hidden") === false, "dopo un tavolo lasciato i premi non compaiono");
+
+  // Chiudere l'app a meta' tavolo vale come lasciarlo: all'avvio il tavolo risulta mancato.
+  localStore.set("trans.climb", JSON.stringify({ ...saved(), phase: "map", offers: [], k: 2, inTable: true, lives: 3 }));
+  await openOnHome();
+  check(saved().inTable === false && saved().lives === 2 && saved().phase === "offers", `app chiusa a meta' tavolo: ${JSON.stringify(saved())}`);
+  check(text("climbNowText") === "Tavolo 4 di 8" && prop("climbNow", "hidden") === false && text("climbCta") === "Continua", `fascia con la salita in corso: ${text("climbNowText")}`);
+
+  // Il Ripescaggio: un tavolo mancato per poco. Si usa (niente vita persa) o si rifiuta (una vita in meno).
+  const ripe = { ...C.newRun("RIPE"), k: 3, lives: 2, owned: ["ferma"], actions: ["ripescaggio"], got: { ferma: 1 } };
+  const playTo = async (run, result) => {
+    localStore.set("trans.climb", JSON.stringify(run));
+    await openOnHome();
+    click("btnClimb");
+    click("btnClimbGo");
+    click("btnClimbBriefStart");
+    await until(() => prop("screenGame", "hidden") === false);
+    climbHandlers.onMessage({ type: "climb_result", ...result });
+    return until(() => prop("climbResultOverlay", "hidden") === false);
+  };
+  check(await playTo(ripe, { k: 3, base: 31, master: null, lines: [{ id: "ferma", count: 2, points: 4 }] }), "l'esito non compare");
+  check(text("climbResultTitle") === "Tavolo mancato" && text("btnClimbNext") === "Usa il Ripescaggio" && prop("btnClimbSkip", "hidden") === false && text("btnClimbSkip") === "Non lo uso: perdo una vita"
+        && prop("climbRipe", "hidden") === false && text("climbGaugeNote") === "Se non lo usi perdi una vita" && text("climbGaugeNeed") === "soglia 40 · mancano 5",
+        `mancato per poco: ${text("climbResultTitle")} / ${text("btnClimbNext")} / ${text("climbGaugeNote")} / ${text("climbGaugeNeed")}`);
+  click("btnClimbNext");
+  check(text("climbResultTitle") === "Tavolo superato" && text("btnClimbNext") === "Scegli il premio ›" && prop("climbRipe", "hidden") === true && prop("btnClimbSkip", "hidden") === true && saved().actions.length === 0,
+        `usato il Ripescaggio: ${text("climbResultTitle")} / ${text("btnClimbNext")}`);
+  click("btnClimbNext");
+  check(saved().lives === 2 && saved().phase === "offers" && saved().log.at(-1).rescued === true && prop("climbOffersOverlay", "hidden") === false, `col Ripescaggio: ${JSON.stringify(saved())}`);
+
+  check(await playTo(ripe, { k: 3, base: 31, master: null, lines: [{ id: "ferma", count: 2, points: 4 }] }), "l'esito non compare (secondo giro)");
+  click("btnClimbSkip");
+  check(saved().lives === 1 && saved().actions.join() === "ripescaggio" && saved().phase === "offers", `Ripescaggio rifiutato: ${JSON.stringify(saved())}`);
+
+  // Cinque talismani in mano: se ne prende un sesto lasciandone uno, oppure niente.
+  const five = ["serie", "ferma", "nobile", "zero", "soglia"];
+  localStore.set("trans.climb", JSON.stringify({ ...C.newRun("FULL"), k: 4, owned: five, got: Object.fromEntries(five.map((id, i) => [id, i + 1])), phase: "offers", offers: ["primoultimo", "mazziere", "quasi"] }));
+  await openOnHome();
+  created.length = 0;
+  click("btnClimb");
+  check(prop("climbOffersOverlay", "hidden") === false && prop("btnClimbTakeNothing", "hidden") === false, "con cinque talismani manca «Non prendo niente»");
+  const fullOffers = created.filter((x) => typeof x.className === "string" && x.className.split(" ")[0] === "offer");
+  created.length = 0;
+  fullOffers[0].onclick();
+  check(prop("climbReplaceOverlay", "hidden") === false && prop("climbOffersOverlay", "hidden") === true && prop("btnClimbReplace", "disabled") === true && saved().owned.join() === five.join(),
+        "il sesto talismano non chiede quale lasciare");
+  const pickable = created.filter((x) => typeof x.className === "string" && x.className.startsWith("pickable"));
+  check(pickable.length === 5, `talismani da lasciare: ${pickable.length}`);
+  pickable[1].onclick();
+  check(prop("btnClimbReplace", "disabled") === false && text("btnClimbReplace") === "Lascia Mano ferma", `scelto cosa lasciare: ${text("btnClimbReplace")}`);
+  click("btnClimbReplace");
+  check(saved().owned.join() === ["serie", "primoultimo", "nobile", "zero", "soglia"].join() && saved().k === 5 && saved().phase === "map" && prop("climbReplaceOverlay", "hidden") === true,
+        `sostituito: ${JSON.stringify(saved().owned)}`);
+  // Lascia stare: si torna ai premi senza cambiare niente.
+  localStore.set("trans.climb", JSON.stringify({ ...C.newRun("FULL"), k: 4, owned: five, phase: "offers", offers: ["primoultimo", "mazziere", "quasi"] }));
+  await openOnHome();
+  created.length = 0;
+  click("btnClimb");
+  created.filter((x) => typeof x.className === "string" && x.className.split(" ")[0] === "offer")[0].onclick();
+  created.filter((x) => typeof x.className === "string" && x.className.startsWith("pickable"))[2].onclick();
+  click("btnClimbReplaceBack");
+  check(prop("climbOffersOverlay", "hidden") === false && prop("climbReplaceOverlay", "hidden") === true && saved().owned.join() === five.join(), "«Lascia stare» non torna ai premi");
+  created.filter((x) => typeof x.className === "string" && x.className.split(" ")[0] === "offer")[1].onclick();
+  check(prop("btnClimbReplace", "disabled") === true, "dopo «Lascia stare» il talismano da lasciare resta scelto");
+  click("btnClimbReplaceBack");
+  click("btnClimbTakeNothing");
+  check(saved().k === 5 && saved().phase === "map" && saved().owned.join() === five.join(), `non preso niente: ${JSON.stringify(saved())}`);
+
+  // Il duello: perso con vite in mano si rigioca subito, con un'altra mano; vinto finisce la salita.
+  const duel = { ...C.newRun("DUEL"), k: 8, lives: 2, owned: five, got: {} };
+  check(await playTo(duel, { k: 8, base: 40, master: 45, lines: [{ id: "serie", count: 2, points: 14 }] }), "l'esito del duello non compare");
+  check(text("climbResultTitle") === "Duello perso" && text("btnClimbNext") === "Rivincita" && text("btnClimbSkip") === "Lascio la salita" && prop("btnClimbSkip", "hidden") === false
+        && text("climbGaugeNeed") === "Maestro 85 (45 + vantaggio 40) · mancano 32" && text("climbGaugeNote") === "Perdi una vita (2 → 1)",
+        `duello perso: ${text("climbResultTitle")} / ${text("btnClimbNext")} / ${text("climbGaugeNeed")} / ${text("climbGaugeNote")}`);
+  const firstDeal = climbLink.table.game.players.map((x) => x.hand.join(" ")).join("|");
+  click("btnClimbNext");
+  check(await until(() => prop("screenGame", "hidden") === false && climbLink.table.game), "la rivincita non parte");
+  check(saved().attempt === 1 && saved().lives === 1 && saved().inTable === true && saved().k === 8, `rivincita: ${JSON.stringify(saved())}`);
+  check(climbLink.table.game.players.map((x) => x.hand.join(" ")).join("|") !== firstDeal, "la rivincita ha le stesse carte");
+  check(prop("chipRoom", "textContent") === "Scalata · duello", `cartellino del duello: ${prop("chipRoom", "textContent")}`);
+  climbHandlers.onMessage({ type: "climb_result", k: 8, base: 70, master: 45, lines: [{ id: "serie", count: 2, points: 14 }, { id: "ferma", count: 2, points: 4 }] }); // 88 contro 86
+  check(await until(() => prop("climbResultOverlay", "hidden") === false) && text("climbResultTitle") === "Duello vinto" && text("btnClimbNext") === "Continua", `duello vinto: ${text("climbResultTitle")}`);
+  click("btnClimbNext");
+  check(prop("climbEndOverlay", "hidden") === false && text("climbEndTitle") === "La Scalata è tua" && text("climbEndLede") === "Hai battuto il Maestro alla mano 2." && text("climbEndTables") === "0 / 8" && text("climbEndCode") === "DUEL",
+        `fine vinta: ${text("climbEndTitle")} / ${text("climbEndLede")} / ${text("climbEndTables")}`);
+  check(saved().phase === "done" && saved().end.win === true, "la salita vinta non e' finita nel salvataggio");
+  // Una salita finita non si continua: in home la fascia e' di nuovo «nuova».
+  await openOnHome();
+  check(prop("climbNow", "hidden") === true && text("climbCta") === "Gioca", "una salita finita compare come in corso in home");
+
+  // Persa all'ultima vita: nessuna rivincita.
+  const last = { ...C.newRun("LAST"), k: 5, lives: 1, owned: ["serie"], got: { serie: 1 }, log: [{ k: 0, attempt: 0, points: 40, need: 10, pass: true, rescued: false }] };
+  check(await playTo(last, { k: 5, base: 20, master: null, lines: [] }), "l'esito dell'ultima vita non compare");
+  check(text("btnClimbNext") === "Continua" && prop("btnClimbSkip", "hidden") === true && text("climbGaugeNote") === "Perdi una vita (1 → 0)", `ultima vita: ${text("btnClimbNext")} / ${text("climbGaugeNote")}`);
+  // Chiusa l'app davanti all'esito: riaperta la salita, l'esito e' ancora li', da chiudere.
+  await openOnHome();
+  click("btnClimb");
+  check(prop("climbResultOverlay", "hidden") === false && text("climbResultTitle") === "Tavolo mancato" && saved().phase === "result", "riaprendo la salita l'esito in sospeso non compare");
+  click("btnClimbNext");
+  check(text("climbEndTitle") === "Salita finita" && text("climbEndLede") === "Hai perso l'ultima vita al tavolo 6, Il torneo: 20 punti su 55." && text("climbEndTables") === "1 / 8",
+        `fine persa: ${text("climbEndTitle")} / ${text("climbEndLede")}`);
+  I18N.setLang("en");
+  check(text("climbEndTitle") === "Climb over" && text("climbEndLede") === "You lost your last life at table 6, The tournament: 20 points of 55.", `fine in inglese: ${text("climbEndTitle")} / ${text("climbEndLede")}`);
+  I18N.setLang("it");
+  // «Rigioca questa salita»: lo stesso codice; «Nuova salita»: un altro.
+  click("btnClimbAgain");
+  check(prop("climbEndOverlay", "hidden") === true && text("climbCode") === "Codice LAST" && text("btnClimbGo") === "Gioca il tavolo 1", `rigioca: ${text("climbCode")} / ${text("btnClimbGo")}`);
+  // Lasciare la salita dopo un duello perso.
+  const quit = { ...C.newRun("QUIT"), k: 8, lives: 3, owned: five, got: {} };
+  check(await playTo(quit, { k: 8, base: 40, master: 45, lines: [] }), "l'esito non compare (lasciare)");
+  click("btnClimbSkip");
+  check(prop("climbEndOverlay", "hidden") === false && text("climbEndLede") === "Hai lasciato la salita al duello." && saved().end.win === false && saved().lives === 3, `lasciata la salita: ${text("climbEndLede")}`);
+  click("btnClimbEndHome");
+  check(prop("screenHome", "hidden") === false && prop("climbEndOverlay", "hidden") === true, "«Torna alla home» dalla fine della salita");
+
+  // Dati rovinati: la home si apre lo stesso, da una salita nuova.
+  localStore.set("trans.climb", "{rotto");
+  await openOnHome();
+  check(prop("climbNow", "hidden") === true && text("climbCta") === "Gioca", "con il salvataggio rotto la fascia non e' «nuova»");
+  localStore.delete("trans.climb");
 }
 
 if (failures.length) {

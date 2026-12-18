@@ -558,6 +558,15 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   content: ""; position: absolute; inset: 7px; border-radius: 12px;
   border: 1px solid rgb(var(--brass-rgb) / .4); pointer-events: none;
 }
+/* Il panno sta in un involucro per il bagliore del tuo turno: e' un fratello del panno
+   (che ritaglia tutto quello che sporge) e gli sta sopra, cosi' l'anello non si scurisce
+   sotto la sua ombra. */
+.felt-wrap { position: relative; flex: 1; display: flex; flex-direction: column; }
+.felt-glow {
+  position: absolute; inset: 0; border-radius: var(--r-table); pointer-events: none;
+  box-shadow: 0 0 0 3px rgb(var(--brass-rgb) / .55), 0 0 26px rgb(var(--brass-rgb) / .22);
+  opacity: 0;
+}
 
 .table-center {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -631,24 +640,19 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 /* --- tocca a te --- */
 
 /* Il tavolo si accende: e' il segnale che si vede con la coda dell'occhio,
-   anche quando si sta guardando la mano invece della riga di stato. */
-.your-turn .felt { animation: feltPulse 2.2s ease-in-out infinite; }
-@keyframes feltPulse {
-  0%, 100% {
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45), inset 0 12px 30px rgba(0, 0, 0, .35),
-                inset 0 -24px 40px rgba(0, 0, 0, .35), 0 0 0 2px rgb(var(--brass-rgb) / .22), 0 18px 40px rgba(0, 0, 0, .55);
-  }
-  50% {
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45), inset 0 12px 30px rgba(0, 0, 0, .35),
-                inset 0 -24px 40px rgba(0, 0, 0, .35), 0 0 0 3px rgb(var(--brass-rgb) / .55),
-                0 0 26px rgb(var(--brass-rgb) / .22), 0 18px 40px rgba(0, 0, 0, .55);
-  }
-}
+   anche quando si sta guardando la mano invece della riga di stato.
 
-.player-seat.turn.self { animation: seatPulse 1.8s ease-in-out infinite; }
-@keyframes seatPulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgb(var(--brass-rgb) / .2), 0 0 22px rgb(var(--brass-rgb) / .28); }
-  50%      { box-shadow: 0 0 0 4px rgb(var(--brass-rgb) / .5), 0 0 32px rgb(var(--brass-rgb) / .5); }
+   Le pulsazioni cambiano solo l'opacita' di uno strato che non cambia mai: l'ombra si
+   disegna una volta e il resto lo fa la scheda grafica. Animare box-shadow, come si faceva,
+   obbliga il browser a ridisegnare tutto il panno a ogni fotogramma, finche' tocca a te. */
+.your-turn .felt-glow { animation: feltGlow 2.2s ease-in-out infinite; }
+@keyframes feltGlow { 0%, 100% { opacity: .4; } 50% { opacity: 1; } }
+@keyframes glow { 50% { opacity: 1; } }
+
+.player-seat.turn.self::after {
+  content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none; /* sotto il gettone che sporge */
+  box-shadow: 0 0 0 4px rgb(var(--brass-rgb) / .4), 0 0 32px rgb(var(--brass-rgb) / .3); /* sopra quella fissa del posto: insieme fanno la vecchia pulsazione */
+  opacity: 0; animation: glow 1.8s ease-in-out infinite;
 }
 
 /* --- carte --- */
@@ -732,13 +736,13 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 }
 .hand-status b { color: var(--gold); }
 .turn-badge {
-  margin-right: .4rem; padding: .18rem .75rem;
+  position: relative; margin-right: .4rem; padding: .18rem .75rem;
   letter-spacing: .08em; text-transform: uppercase;
-  animation: badgePulse 1.8s ease-in-out infinite;
 }
-@keyframes badgePulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--brass-rgb) / .5); }
-  50%      { box-shadow: 0 0 0 6px rgb(var(--brass-rgb) / 0); }
+.turn-badge::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 3px rgb(var(--brass-rgb) / .28);
+  opacity: 0; animation: glow 1.8s ease-in-out infinite;
 }
 .suit { color: var(--ink); font-weight: 700; }
 .suit.red { color: var(--suit-red); }
@@ -1172,12 +1176,15 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   box-shadow: inset 0 0 0 3px rgba(94, 61, 5, .35), var(--shadow-1);
 }
 .camp-mission.now .m-disc {
+  position: relative;
   color: var(--on-gold); background: var(--foil);
   box-shadow: 0 0 0 5px rgb(var(--brass-rgb) / .25), 0 0 0 10px rgb(var(--brass-rgb) / .1), 0 0 36px rgb(var(--brass-rgb) / .55);
-  animation: breathe 2.6s ease-in-out infinite;
 }
-@keyframes breathe {
-  50% { box-shadow: 0 0 0 7px rgb(var(--brass-rgb) / .3), 0 0 0 13px rgb(var(--brass-rgb) / .08), 0 0 44px rgb(var(--brass-rgb) / .7); }
+/* Respira, ma solo di opacita': un'ombra che cambia ridisegna lo schermo a ogni fotogramma. */
+.camp-mission.now .m-disc::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 7px rgb(var(--brass-rgb) / .15), 0 0 0 13px rgb(var(--brass-rgb) / .05), 0 0 44px rgb(var(--brass-rgb) / .4);
+  opacity: 0; animation: glow 2.6s ease-in-out infinite;
 }
 .camp-mission.open .m-disc {
   color: var(--gold); border: 1px solid var(--gold-dim);
@@ -1809,12 +1816,10 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 
 /* Chi chiede meno movimento al sistema: niente che vola o pulsa, solo dissolvenze brevi. */
 @media (prefers-reduced-motion: reduce) {
-  .turn-badge, .your-turn .felt, .player-seat.turn.self, .camp-mission.now .m-disc,
+  .turn-badge::after, .player-seat.turn.self::after, .camp-mission.now .m-disc::after,
   .bubble { animation: none; }
-  .your-turn .felt {
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45), inset 0 12px 30px rgba(0, 0, 0, .35),
-                inset 0 -24px 40px rgba(0, 0, 0, .35), 0 0 0 3px rgb(var(--brass-rgb) / .55), 0 18px 40px rgba(0, 0, 0, .55);
-  }
+  /* Il turno resta segnato da una cornice ferma. */
+  .your-turn .felt-glow { animation: none; opacity: 1; box-shadow: 0 0 0 3px rgb(var(--brass-rgb) / .55); }
   .hand .card.deal, .hand .card.reveal, .trick .card, .result-stars svg, .result-stars .lit svg, .won-art, .won-spark {
     animation: fade .2s ease-out backwards;
   }
@@ -2384,19 +2389,19 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 
 /* Il turno resta chiaro, ma fermo: qualcosa che lampeggia si nota da lontano.
    E niente carte che volano. */
-[data-mode="office"] .turn-badge,
-[data-mode="office"] .your-turn .felt,
-[data-mode="office"] .player-seat.turn.self,
 [data-mode="office"] .hand .card.deal,
 [data-mode="office"] .hand .card.reveal,
 [data-mode="office"] .trick .card,
-[data-mode="office"] .camp-mission.now .m-disc,
 [data-mode="office"] .result-stars svg,
 [data-mode="office"] .won-art,
 [data-mode="office"] .won-prize .eyebrow,
 [data-mode="office"] .won-name,
 [data-mode="office"] .dialog,
 [data-mode="office"] .bid-panel { animation: none; }
+[data-mode="office"] .felt-glow,
+[data-mode="office"] .camp-mission.now .m-disc::after,
+[data-mode="office"] .player-seat.turn.self::after,
+[data-mode="office"] .turn-badge::after,
 [data-mode="office"] .won-spark,
 [data-mode="office"] .won-felt::after,
 [data-mode="office"] .won-title::after,
@@ -2714,3 +2719,83 @@ button.chip.goal.static::after { display: none; }
 [data-mode="office"] .mini-slot.action .tile-icon { background: var(--accent-soft); color: var(--ink); border-color: var(--panel-line); box-shadow: none; }
 [data-mode="office"] .gauge .fill { background: var(--gold); }
 [data-mode="office"] .camp-mission.missed .m-disc { background: var(--panel); box-shadow: none; }
+
+/* ------------------------------------------------------- mano guidata --
+   Il tutorial (site/js/tutorial.js): la guida prende il posto del punteggio,
+   la carta o il numero da toccare si illumina e il resto si spegne. */
+.game.tut { grid-template-columns: minmax(0, 1fr) 330px; }
+.game.tut .sidebar > :not(.coach) { display: none; }
+.game.tut #tableCenter { display: none; }
+.coach {
+  display: flex; flex-direction: column; gap: .7rem; padding: 1rem;
+  border-radius: var(--r-panel); border: 1px solid var(--gold-dim); background: var(--panel);
+}
+.coach-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.coach-head .eyebrow { margin: 0; }
+/* «Salta» si legge piccolo, ma il bersaglio e' alto 44 px. */
+.coach-skip { font-size: var(--fs-small); color: var(--ink-soft); min-height: 44px; margin: -13px -4px -13px 0; padding: 0 6px; }
+.coach-bar { flex: none; }
+.coach-lines { display: flex; flex-direction: column; gap: .7rem; }
+.coach-text { margin: 0; font-size: var(--fs-text); line-height: 1.45; color: var(--ink); text-wrap: pretty; }
+.coach-text + .coach-text { color: var(--gold); font-weight: 600; }
+.coach .red-suit { color: var(--suit-red); }
+.coach .primary { width: 100%; }
+
+.coach-target {
+  outline: 3px solid var(--gold) !important; outline-offset: 3px;
+  box-shadow: 0 0 0 7px rgb(var(--brass-rgb) / .22), 0 0 20px 8px rgb(var(--brass-rgb) / .45) !important;
+}
+#hand .coach-target { outline-offset: 0; }
+/* In mano le altre carte si spengono: si vede quale toccare. */
+#hand.coaching > :not(.coach-target) { filter: brightness(.5) saturate(.45); }
+.bid-grid.coaching button:not(.coach-target):not(.banned):not(.chosen) { opacity: .45; }
+/* Sul numero da guardare, una freccia. */
+.bid-grid button.coach-target::before {
+  content: ""; position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%);
+  border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 15px solid var(--gold);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .7)); pointer-events: none;
+}
+/* Il numero vietato resta spento, ma non la sua freccia e il suo anello. */
+.bid-grid button.banned.coach-target { opacity: 1; color: rgba(23, 19, 12, .45); background: rgba(236, 227, 204, .4); }
+
+/* Benvenuto, punti e fine. */
+.tut-welcome { width: min(460px, 94vw); }
+.tut-welcome h2 { margin-bottom: .4rem; }
+.tut-welcome p { margin: 0 0 .9rem; color: var(--ink-soft); text-wrap: balance; }
+.tut-actions { display: flex; gap: .7rem; justify-content: center; flex-wrap: wrap; }
+.tut-actions > button { width: auto; min-width: 11rem; min-height: 44px; margin: 0; }
+.tut-welcome .hint { margin: .8rem 0 0; font-size: var(--fs-small); color: var(--ink-dim); }
+.tut-try.primary.compact { display: block; margin: 0 0 .8rem; }
+.tut-note {
+  margin: .2rem 0 .8rem; padding: .7rem .9rem; border-radius: var(--r-btn); border: 1px solid var(--gold-dim);
+  background: rgb(var(--brass-rgb) / .1); font-size: var(--fs-text); line-height: 1.45; text-align: left; text-wrap: pretty;
+}
+.tut-end > p { margin: 0 0 .8rem; color: var(--ink-soft); }
+.tut-specials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin: 0 0 1rem; }
+.tut-specials div { padding: .7rem .6rem; border-radius: var(--r-panel); border: 1px solid var(--panel-line-hi); background: var(--panel); }
+.tut-specials b { display: block; font-family: var(--font-display); font-size: var(--fs-section); margin-bottom: .25rem; }
+.tut-specials span { display: block; font-size: var(--fs-small); line-height: 1.35; color: var(--ink-soft); text-wrap: balance; }
+
+/* In verticale la guida sta sotto il tavolo, larga quanto lo schermo. */
+@media (max-width: 860px) {
+  .game.tut { grid-template-columns: 1fr; }
+  .game.tut .sidebar { max-height: 40vh; }
+  .game.tut .coach { flex: 1; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .game.tut { grid-template-columns: minmax(0, 1fr) 200px; }
+  .game.tut .sidebar { max-height: none; }
+  .game.tut .coach { flex: none; padding: .5rem .6rem; gap: .4rem; }
+  .coach-lines { gap: .4rem; }
+  .coach-text { font-size: var(--fs-small); line-height: 1.35; }
+  .coach .primary { padding-top: .45rem; padding-bottom: .45rem; }
+  .bid-grid button.coach-target::before { border-left-width: 8px; border-right-width: 8px; border-top-width: 11px; }
+  .tut-welcome h2 { margin-bottom: .2rem; }
+  .tut-welcome p { margin-bottom: .6rem; }
+  .tut-welcome .hint { margin-top: .5rem; }
+  .tut-note { margin: 0 0 .5rem; padding: .4rem .6rem; font-size: var(--fs-small); line-height: 1.35; }
+  .tut-end > p { margin-bottom: .5rem; font-size: var(--fs-small); }
+  .tut-specials { gap: .5rem; margin-bottom: .6rem; }
+  .tut-specials div { padding: .4rem; }
+}

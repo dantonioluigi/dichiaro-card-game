@@ -243,6 +243,15 @@ quali carte e quali modificatori mettere in gioco, e la scelta si ricorda. Le re
 stanno in `site/js/special.js`; `site/tools/balance.mjs` fa giocare migliaia di
 partite fra bot per tenerle in equilibrio.
 
+### La mano guidata
+
+Al primo avvio, a chi non ha ancora niente di salvato, il gioco propone tre carte
+giocate insieme: cosa sono le prese, la briscola, come si dichiara (e perché un numero
+è spento), l'obbligo di rispondere al seme, quando smettere di prendere e come si fanno
+i punti; alla fine i tre round speciali. Si rifà quando si vuole da «Regole», e non conta
+nelle statistiche. È il tavolo di sempre con le carte distribuite a mano e i bot che
+seguono un copione (`site/js/tutorial.js`).
+
 ### Statistiche e traguardi
 
 Dalla home, sotto il tuo nome: partite giocate e vinte per modalità, dichiarazioni

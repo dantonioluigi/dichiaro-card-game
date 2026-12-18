@@ -110,6 +110,12 @@ jobs:
       - name: statistiche e traguardi, ogni partita contata una volta sola
         run: node site/tests/stats.mjs
 
+      - name: la mano guidata segue il copione, aspetta «Avanti» e finisce coi punti che spiega
+        run: node site/tests/tutorial.mjs
+
+      - name: le animazioni che non finiscono cambiano solo opacita' e transform, niente ridisegno a ogni fotogramma
+        run: node site/tests/css.mjs
+
       - name: il sito statico si assembla
         run: python site/build.py
 

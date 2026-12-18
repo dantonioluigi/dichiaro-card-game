@@ -114,6 +114,9 @@ export class Table {
     // ogni tentativo rispondono alle stesse mosse allo stesso modo. Altrove null:
     // i bot usano Math.random.
     this.botRandom = null;
+    // La mano guidata (tutorial.js): i bot seguono un copione. botScript(game, posto)
+    // dice la mossa, { bid } o { card }, o null per aspettare il prossimo pump().
+    this.botScript = null;
     this.hostId = null;
     this.chat = [];
     // Quando ha parlato l'ultima volta ogni posto: le nuvolette non vanno a raffica.
@@ -500,8 +503,9 @@ export class Table {
         if (!this.everyoneIsAutomatic()) {
           // C'e' un umano: gli lasciamo leggere il tabellone. L'attesa vive in
           // un timer a parte, se no bloccherebbe i bot quando qualcuno preme
-          // "prossimo round" prima della scadenza.
-          this._scheduleAutoAdvance(game, game.roundIndex);
+          // "prossimo round" prima della scadenza. A copione non si avanza da soli:
+          // chi sta imparando legge con calma.
+          if (!this.botScript) this._scheduleAutoAdvance(game, game.roundIndex);
           return;
         }
         await sleep(TRICK_PAUSE);
@@ -511,11 +515,13 @@ export class Table {
 
       const actor = game.currentActor();
       if (actor === null || !this.playsItself(this.seats[actor])) return;
+      if (this.botScript && !this.botScript(game, actor)) return; // a copione si aspetta «Avanti»
 
       // Presa appena chiusa da un umano: il bot che apre la prossima aspetta come
       // dopo una chiusa da un bot. Cosi' la presa resta sul panno e vola da chi
-      // l'ha vinta, invece di sparire sotto la carta nuova.
-      if (!paused && game.phase === Phase.PLAYING && game.currentTrick.length === 0 && game.lastTrick) {
+      // l'ha vinta, invece di sparire sotto la carta nuova. A copione la presa
+      // l'ha gia' tenuta sul panno la guida.
+      if (!paused && !this.botScript && game.phase === Phase.PLAYING && game.currentTrick.length === 0 && game.lastTrick) {
         paused = true;
         await sleep(TRICK_PAUSE);
         continue;
@@ -530,9 +536,16 @@ export class Table {
       const now = game.currentActor();
       if (now === null || !this.playsItself(this.seats[now])) return;
       try {
-        // Il generatore fisso vale solo per i bot: chi e' uscito e gioca in automatico
-        // non deve spostare le risposte dei bot.
-        bots.act(game, now, this.botRandom && this.seats[now].isBot ? this.botRandom : Math.random);
+        if (this.botScript) {
+          const move = this.botScript(game, now);
+          if (!move) return;
+          if (move.card) game.playCard(game.players[now].id, move.card);
+          else game.placeBid(game.players[now].id, move.bid);
+        } else {
+          // Il generatore fisso vale solo per i bot: chi e' uscito e gioca in automatico
+          // non deve spostare le risposte dei bot.
+          bots.act(game, now, this.botRandom && this.seats[now].isBot ? this.botRandom : Math.random);
+        }
       } catch (err) {
         return;
       }

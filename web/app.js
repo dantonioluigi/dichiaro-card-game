@@ -93,6 +93,7 @@
     mattoRound: -1,
     stats: null,       // statistiche e traguardi, letti da trans.stats (si rileggono se un'altra scheda li cambia)
     statsTab: "numbers",
+    coach: null,       // il passo della mano guidata che si vede (state.tutorial), o null
   };
 
   // La chat: solo frasi pronte ed emoji. Stessa lista di site/js/chat.js e di
@@ -440,7 +441,8 @@
     }
     showScreen(state.screen);
     $("btnLeave").hidden = false;
-    if (state.game) trackStats(state);
+    // La mano guidata non conta nelle statistiche: e' a copione.
+    if (state.game && !state.tutorial) trackStats(state);
     if (state.screen === "lobby") renderLobby(state);
     else renderGame(state);
     app.cueLive = true;
@@ -509,7 +511,7 @@
   }
 
   function hideOverlays() {
-    ["bidPanel", "mattoPanel", "resultOverlay", "endOverlay"].forEach((id) => { $(id).hidden = true; });
+    ["bidPanel", "mattoPanel", "resultOverlay", "endOverlay", "tutorialEndOverlay"].forEach((id) => { $(id).hidden = true; });
     app.pendingMatto = null;
     $("handStatus").hidden = false;
     closeLastTrick();
@@ -725,6 +727,7 @@
   function renderGame(state) {
     const g = state.game;
     const me = g.you;
+    app.coach = state.tutorial || null;
 
     // In missione al posto del codice del tavolo c'e' l'obiettivo, sempre davanti:
     // toccandolo si vede come stanno andando obiettivo e stelle.
@@ -746,8 +749,11 @@
       $("chipGoal").textContent = "🎯 " + L(mission.goal.text);
       $("chipGoal").title = t("camp.goals_hint");
     } else if (!climbing) {
-      $("chipRoom").textContent = tableChip(state);
+      $("chipRoom").textContent = app.coach ? t("tut.guide") : tableChip(state);
     }
+    // Alla guida niente numero del round e niente «Esci»: c'e' «Salta», nel suo riquadro.
+    $("chipRound").hidden = !!app.coach;
+    if (app.coach) $("btnLeave").hidden = true;
     setFelt(state.felt);
     $("chipRound").textContent = t("chip.round", {
       n: num(g.round.number), total: num(g.round.total), title: tr(g.round.title),
@@ -787,7 +793,49 @@
     rememberMatto(g);
     renderLog(g, state.chat);
     renderOverlays(state, g);
+    renderCoach(g);
     $("btnLastTrick").hidden = !g.last_trick;
+  }
+
+  /* ------------------------------------------------------- mano guidata -- */
+
+  // Le frasi di ogni passo (tutorial.js), scritte per intero cosi' i18n.mjs le trova.
+  // La seconda, in oro, dice cosa fare.
+  const TUTORIAL_TEXT = {
+    tricks: ["tut.tricks", "tut.tricks_do"],
+    trump: ["tut.trump", "tut.trump_do"],
+    hook: ["tut.hook", "tut.hook_do"],
+    bid: ["tut.bid", "tut.bid_do"],
+    confirm: ["tut.bid", "tut.confirm_do"],
+    playing: ["tut.bid"], // dichiarato: giocano i bot
+    follow: ["tut.follow", "tut.follow_do"],
+    taken: ["tut.taken", "tut.taken_do"],
+    ruff: ["tut.ruff", "tut.ruff_do"],
+    stop: ["tut.stop", "tut.stop_do"],
+    points: ["tut.stop", "tut.stop_do"], // dietro al riquadro dei punti
+    end: ["tut.stop", "tut.stop_do"],
+  };
+
+  /** I nomi dei due bot, come {a} e {b} nelle frasi della guida. */
+  const coachNames = (g) => ({ a: g.players[1].name, b: g.players[2].name });
+
+  /** La guida, al posto del punteggio: le frasi del passo, la barra e «Avanti». */
+  function renderCoach(g) {
+    const step = app.coach;
+    $("screenGame").classList.toggle("tut", !!step);
+    $("coach").hidden = !step;
+    if (!step) return;
+    const id = step.id === "bid" && app.pendingBid === step.bid ? "confirm" : step.id;
+    const box = $("coachText");
+    box.innerHTML = "";
+    for (const key of TUTORIAL_TEXT[id] || []) {
+      const line = document.createElement("p");
+      line.className = "coach-text";
+      suitText(line, t(key, coachNames(g)));
+      box.appendChild(line);
+    }
+    $("coachBar").style.width = Math.round((100 * step.n) / step.of) + "%";
+    $("btnCoachNext").hidden = !step.next;
   }
 
   function renderSeats(g, me) {
@@ -871,14 +919,20 @@
     if (g.trick.length) { app.heldSignature = ""; return { plays: g.trick, winner: null }; }
     if (g.last_trick) {
       const signature = JSON.stringify(g.last_trick);
-      if (signature !== app.heldSignature) {
+      // Nella mano guidata la presa resta finche' non si tocca «Avanti»; poi vola
+      // subito da chi l'ha vinta.
+      const hold = !!(app.coach && app.coach.hold);
+      const released = !hold && app.heldUntil === Infinity && signature === app.heldSignature;
+      if (signature !== app.heldSignature || released) {
         app.heldSignature = signature;
-        app.heldUntil = Date.now() + TRICK_HOLD_MS;
+        app.heldUntil = hold ? Infinity : Date.now() + (released ? COLLECT_MS : TRICK_HOLD_MS);
         clearTimeout(app.holdTimer);
         clearTimeout(app.collectTimer);
-        app.holdTimer = setTimeout(render, TRICK_HOLD_MS + 40);
-        // Un ridisegno anche poco prima della fine: le carte partono verso chi ha preso.
-        app.collectTimer = setTimeout(render, TRICK_HOLD_MS - COLLECT_MS);
+        if (!hold) {
+          app.holdTimer = setTimeout(render, app.heldUntil - Date.now() + 40);
+          // Un ridisegno anche poco prima della fine: le carte partono verso chi ha preso.
+          if (!released) app.collectTimer = setTimeout(render, TRICK_HOLD_MS - COLLECT_MS);
+        }
       }
       if (Date.now() < app.heldUntil) {
         return { plays: g.last_trick.plays, winner: g.last_trick.winner };
@@ -1015,10 +1069,14 @@
     const myTurn = g.phase === "playing" && legal.size > 0;
     let first = null;
     let restored = false;
+    // La mano guidata indica una carta: solo quella si illumina e si gioca.
+    const wanted = app.coach && app.coach.card;
+    hand.classList.toggle("coaching", !!wanted);
     g.hand.forEach((code, i) => {
-      const playable = legal.has(code);
+      const playable = legal.has(code) && (!wanted || code === wanted);
       const picked = code === app.pendingMatto ? "picked " : "";
-      const el = cardEl(code, (myTurn ? (playable ? "playable " : "blocked ") : "") + picked + motion);
+      const target = wanted === code ? " coach-target" : "";
+      const el = cardEl(code, (myTurn ? (playable ? "playable " : "blocked ") : "") + picked + motion + target);
       fan(el, i);
       if (myTurn && playable) {
         el.onclick = () => playFromHand(code, false);
@@ -1244,6 +1302,12 @@
     }
   }
 
+  /** Scrive un testo con cuori e quadri rossi, come sulle carte. */
+  function suitText(el, text) {
+    if (RED_SIGN.test(text)) el.innerHTML = escapeHtml(text).replace(RED_SIGNS, '<span class="red-suit">$&</span>');
+    else el.textContent = text;
+  }
+
   function renderLog(g, chat) {
     const box = $("log");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
@@ -1258,9 +1322,7 @@
       if (head) round = Number(head[1]);
       const div = document.createElement("div");
       const text = over && GAME_OVER_LINE.test(line) ? t("log.game_over", { winner: over }) : tr(line, app.mattoAs[round]);
-      // Cuori e quadri rossi, come sulle carte.
-      if (RED_SIGN.test(text)) div.innerHTML = escapeHtml(text).replace(RED_SIGNS, '<span class="red-suit">$&</span>');
-      else div.textContent = text;
+      suitText(div, text);
       box.appendChild(div);
     });
     const you = app.state ? app.state.you : null;
@@ -1315,6 +1377,8 @@
 
       const grid = $("bidGrid");
       grid.innerHTML = "";
+      // Nella mano guidata si tocca solo il numero indicato, quando tocca a quello.
+      grid.classList.toggle("coaching", !!app.coach && app.coach.id === "bid");
       for (let value = 0; value <= g.round.cards; value++) {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -1322,15 +1386,20 @@
         if (legal.has(value)) {
           // Un click sceglie soltanto: a dichiarare ci pensa il secondo passo.
           if (value === app.pendingBid) btn.className = "chosen";
-          btn.onclick = () => {
-            app.pendingBid = app.pendingBid === value ? null : value;
-            render();
-          };
+          if (mayBid(value)) {
+            btn.onclick = () => {
+              app.pendingBid = app.pendingBid === value ? null : value;
+              render();
+            };
+          } else {
+            btn.disabled = true;
+          }
         } else {
           btn.disabled = true;
           btn.className = "banned";
           btn.title = t("bid.banned_title", { value, cards: num(g.round.cards) });
         }
+        if (app.coach && app.coach.bid === value && app.pendingBid !== value) btn.className = (btn.className + " coach-target").trim();
         grid.appendChild(btn);
       }
       renderBidConfirm(g);
@@ -1345,9 +1414,12 @@
     // La domanda e' gia' il pannello: la riga "tocca a te" spingerebbe su il panno.
     $("handStatus").hidden = !!app.pendingMatto;
 
-    // Fine round
-    const roundOver = g.phase === "round_over" && !holding;
+    // Fine round. Alla guida, dopo i punti, al posto del riquadro c'e' la fine.
+    const coach = app.coach;
+    const ended = !!coach && coach.id === "end";
+    const roundOver = g.phase === "round_over" && !holding && !ended;
     $("resultOverlay").hidden = !roundOver;
+    $("tutorialEndOverlay").hidden = !ended;
     if (g.phase !== "round_over") app.cuedRound = false;
     else if (roundOver && !app.cuedRound) {
       app.cuedRound = true;
@@ -1365,6 +1437,15 @@
       const kind = modifierKind(g.round.modifier);
       const note = kind === "first_last" ? t("res.first_last") + " " : kind === "double" ? t("res.double") + " " : "";
       $("resultHint").textContent = note + t("res.hint");
+      // Mano guidata: la spiegazione dei punti, e «Avanti» al posto di «Prossimo round».
+      $("resultHint").hidden = !!coach;
+      $("btnNextRound").hidden = !!coach;
+      $("tutorialNote").hidden = !coach;
+      $("btnTutorialNext").hidden = !coach;
+      if (coach) {
+        $("resultTitle").textContent = t("tut.points_title");
+        $("tutorialNote").textContent = t("tut.points", coachNames(g));
+      }
     }
 
     // Fine partita. In missione al suo posto c'e' l'esito della campagna.
@@ -1587,12 +1668,19 @@
   function renderBidConfirm(g) {
     const row = $("bidConfirm");
     const chosen = app.pendingBid;
+    const coached = !!app.coach && app.coach.id === "bid" && chosen === app.coach.bid;
+    $("btnBidConfirm").classList.toggle("coach-target", coached);
     row.hidden = chosen === null;
     if (chosen === null) return;
     $("bidChosen").innerHTML =
       chosen === 0
         ? th("bid.chosen_zero")
         : th(chosen === 1 ? "bid.chosen_one" : "bid.chosen", { n: num(chosen) });
+  }
+
+  /** Alla mano guidata si sceglie solo il numero indicato, al suo passo. */
+  function mayBid(value) {
+    return !app.coach || (app.coach.id === "bid" && value === app.coach.bid);
   }
 
   function confirmBid() {
@@ -2290,18 +2378,42 @@
   function startOffline(special = false) {
     const name = homeName() || app.name || t("camp.you");
     if (!window.TRANS_TRANSPORT) return connect("", name);
+    openPageTable({ local: true, ...(special ? { special: savedSpecial() } : {}) }, name);
+  }
+
+  /** Un tavolo che vive nella pagina, senza rete: partita contro i bot o mano guidata. */
+  function openPageTable(options, name) {
     if (app.link) app.link.close();
     app.run = null;
     app.offline = true;
     app.state = null;
+    app.coach = null;
     app.wantConnection = false;
     app.link = window.TRANS_TRANSPORT.create({
-      local: true,
-      ...(special ? { special: savedSpecial() } : {}),
+      ...options,
       onOpen: () => send({ type: "join", room: null, name, player_id: null, secret: null, look: visibleLook() }),
       onMessage: handleMessage,
       onClose: () => {},
     });
+  }
+
+  // Quello che il gioco salva di chi ha gia' giocato: se non c'e' niente, e' la prima volta.
+  const PLAYED_KEYS = ["name", "pid", "stats", "campaign", "daily", "climb"];
+
+  /** La mano guidata (tutorial.js): tre carte a copione, poi i punti e i round speciali. */
+  function startTutorial() {
+    const name = homeName() || app.name || t("camp.you");
+    store.set("tutorial", "1");
+    $("tutorialWelcomeOverlay").hidden = true;
+    $("rulesOverlay").hidden = true;
+    clearBusy();
+    openPageTable({ tutorial: true }, name);
+  }
+
+  /** «So già giocare»: la proposta non torna; la mano si ritrova in Regole. */
+  function dismissWelcome() {
+    store.set("tutorial", "1");
+    $("tutorialWelcomeOverlay").hidden = true;
   }
 
   /** Fuori dalla missione o dalla sfida: "Esci" riporta alla campagna o alla
@@ -3796,6 +3908,8 @@
   /* -------------------------------------------------------------- init -- */
 
   function wire() {
+    // Si guarda prima di tutto il resto: all'avvio qualcosa puo' salvare.
+    const firstTime = !store.get("tutorial") && !PLAYED_KEYS.some((key) => store.get(key));
     applyMode();
     applyFeel();
     $("playerName").value = app.name;
@@ -3847,6 +3961,7 @@
       app.link = null;
       clearBusy();
       app.state = null;
+      app.coach = null;
       app.room = "";
       history.replaceState(null, "", location.pathname);
       showHomeView();
@@ -3854,6 +3969,18 @@
     $("btnLeave").onclick = () => (climbPlaying() ? leaveClimb() : app.run ? leaveMission() : leaveTable());
     // A fine partita il riquadro copre "Esci": la home ha il suo link, per tutti.
     $("btnEndHome").onclick = leaveTable;
+
+    // La mano guidata: si propone al primo avvio, a chi non ha ancora niente di salvato,
+    // e si rifa' da Regole. Chi arriva da un invito va dritto al tavolo.
+    if (firstTime && !hash && window.TRANS_TRANSPORT) $("tutorialWelcomeOverlay").hidden = false;
+    $("btnTutorialStart").onclick = startTutorial;
+    $("btnTutorialNo").onclick = dismissWelcome;
+    $("btnTutorialTry").onclick = startTutorial;
+    $("btnCoachSkip").onclick = leaveTable;
+    $("btnCoachNext").onclick = () => send({ type: "tutorial_next" });
+    $("btnTutorialNext").onclick = () => send({ type: "tutorial_next" });
+    $("btnTutorialPlay").onclick = () => { $("tutorialEndOverlay").hidden = true; startOffline(false); };
+    $("btnTutorialHome").onclick = leaveTable;
 
     // Campagna: il pannello in home c'e' solo dove esiste il tavolo nella pagina.
     renderHomeCampaign();
@@ -3996,7 +4123,11 @@
     $("chipGoal").onclick = openGoals;
     $("btnCloseGoals").onclick = closeGoals;
     $("goalsOverlay").onclick = (e) => { if (e.target === $("goalsOverlay")) closeGoals(); };
-    $("btnRules").onclick = () => { $("rulesOverlay").hidden = false; };
+    $("btnRules").onclick = () => {
+      // La mano guidata parte da qui solo lontano dal tavolo: se no lo si lascerebbe.
+      $("btnTutorialTry").hidden = !window.TRANS_TRANSPORT || !!app.state;
+      $("rulesOverlay").hidden = false;
+    };
     $("btnCloseRules").onclick = () => { $("rulesOverlay").hidden = true; };
     $("rulesOverlay").onclick = (e) => { if (e.target === $("rulesOverlay")) $("rulesOverlay").hidden = true; };
 
@@ -4020,6 +4151,9 @@
       closeStats();
       cancelBid();
       cancelMatto();
+      // Il benvenuto e la fine della guida: chiuderli vale «So già giocare» e «Torna alla home».
+      if ($("tutorialWelcomeOverlay").hidden === false) dismissWelcome();
+      if ($("tutorialEndOverlay").hidden === false) leaveTable();
     }
 
     // Nell'app il tasto indietro non lascia mai la pagina del gioco: chi ospita
@@ -4052,7 +4186,7 @@
       if (/^[0-9]$/.test(e.key)) {
         const value = Number(e.key);
         const g = app.state && app.state.game;
-        if (g && g.legal_bids.includes(value)) {
+        if (g && g.legal_bids.includes(value) && mayBid(value)) {
           app.pendingBid = value;
           render();
         }

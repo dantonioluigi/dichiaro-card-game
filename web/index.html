@@ -63,7 +63,7 @@
         <span class="disc avatar self" id="profileAvatar" aria-hidden="true">?</span>
         <span class="profile-fields">
           <label for="playerName" class="eyebrow dim" data-i18n="home.name">Il tuo nome</label>
-          <input id="playerName" maxlength="16" placeholder="Luigi" autocomplete="nickname">
+          <input id="playerName" maxlength="16" placeholder="Come ti chiami?" data-i18n-attr="placeholder:home.name_hint" autocomplete="nickname">
           <span class="profile-title" id="profileTitle" hidden></span>
         </span>
         <!-- Statistiche e traguardi: accanto al nome, perche' sono tuoi. Il numero dice
@@ -371,12 +371,17 @@
   <!-- ------------------------------------------------------------- GAME -->
   <section id="screenGame" class="screen game" hidden>
     <div class="table-area">
-      <div class="felt">
-        <div class="seats-ring" id="seatsRing"></div>
-        <!-- Le frasi della chat, in una nuvoletta sopra il posto di chi parla. -->
-        <div class="bubbles" id="bubbles" aria-live="polite"></div>
-        <div class="trick" id="trickArea"></div>
-        <div class="table-center" id="tableCenter"></div>
+      <div class="felt-wrap">
+        <div class="felt">
+          <div class="seats-ring" id="seatsRing"></div>
+          <!-- Le frasi della chat, in una nuvoletta sopra il posto di chi parla. -->
+          <div class="bubbles" id="bubbles" aria-live="polite"></div>
+          <div class="trick" id="trickArea"></div>
+          <div class="table-center" id="tableCenter"></div>
+        </div>
+        <!-- Il bagliore del tuo turno sta fuori dal panno (che ritaglia quello che sporge), sopra la
+             sua ombra, e pulsa solo di opacita': cosi' non si ridisegna tutto il tavolo a ogni fotogramma. -->
+        <div class="felt-glow" aria-hidden="true"></div>
       </div>
 
       <div class="hand-area">
@@ -412,6 +417,16 @@
     </div>
 
     <aside class="sidebar">
+      <!-- La mano guidata (tutorial.js): al posto di punteggio e diario. -->
+      <div class="coach" id="coach" hidden>
+        <div class="coach-head">
+          <span class="eyebrow" data-i18n="tut.guide">Mano guidata</span>
+          <button class="linklike coach-skip" id="btnCoachSkip" type="button" data-i18n="tut.skip">Salta</button>
+        </div>
+        <div class="progress coach-bar" aria-hidden="true"><span id="coachBar"></span></div>
+        <div class="coach-lines" id="coachText" aria-live="polite"></div>
+        <button class="primary compact" id="btnCoachNext" type="button" data-i18n="tut.next">Avanti</button>
+      </div>
       <div class="score-card">
         <h3 class="eyebrow" data-i18n="side.scores">Punteggio</h3>
         <table class="scores" id="scoreTable"></table>
@@ -745,7 +760,10 @@
   <div class="dialog wide-dialog">
     <h2 id="resultTitle">Fine round</h2>
     <table class="result-table" id="resultTable"></table>
+    <!-- Alla mano guidata: come si fanno i punti, sotto la tabella. -->
+    <p class="tut-note" id="tutorialNote" hidden></p>
     <button class="primary" id="btnNextRound" type="button" data-i18n="res.next">Prossimo round</button>
+    <button class="primary" id="btnTutorialNext" type="button" data-i18n="tut.next" hidden>Avanti</button>
     <p class="hint" id="resultHint"></p>
   </div>
 </div>
@@ -763,6 +781,35 @@
       <button class="ghost" id="btnNewGame" type="button" data-i18n="end.lobby">Torna alla lobby</button>
     </div>
     <p class="hint" id="endHint"></p>
+  </div>
+</div>
+
+<!-- La mano guidata: la proposta al primo avvio e, alla fine, i tre round speciali. -->
+<div class="overlay" id="tutorialWelcomeOverlay" hidden>
+  <div class="dialog tut-welcome" role="dialog" aria-labelledby="tutWelcomeTitle">
+    <h2 id="tutWelcomeTitle" data-i18n="tut.welcome_title">Prima volta a Dichiaro?</h2>
+    <p data-i18n="tut.welcome_text">Una mano guidata di un paio di minuti: dichiari, giochi e vedi come si fanno i punti.</p>
+    <div class="tut-actions">
+      <button class="primary" id="btnTutorialStart" type="button" data-i18n="tut.start">Inizia</button>
+      <button class="ghost" id="btnTutorialNo" type="button" data-i18n="tut.no">So già giocare</button>
+    </div>
+    <p class="hint" data-i18n="tut.welcome_hint">La ritrovi quando vuoi in «Regole».</p>
+  </div>
+</div>
+
+<div class="overlay" id="tutorialEndOverlay" hidden>
+  <div class="dialog wide-dialog tut-end" role="dialog" aria-labelledby="tutEndTitle">
+    <h2 id="tutEndTitle" data-i18n="tut.end_title">Ora sai giocare</h2>
+    <p data-i18n="tut.end_text">Nella partita vera le carte calano da 7 a 1, poi vengono tre round speciali.</p>
+    <div class="tut-specials">
+      <div><b data-i18n="tut.sp_no_trump">Senza briscola</b><span data-i18n="tut.sp_no_trump_desc">Vince il seme di uscita.</span></div>
+      <div><b data-i18n="tut.sp_blind">Al buio</b><span data-i18n="tut.sp_blind_desc">Dichiari senza vedere le carte.</span></div>
+      <div><b data-i18n="tut.sp_misere">A perdere</b><span data-i18n="tut.sp_misere_desc">Ogni presa −5. Prenderle tutte: +35.</span></div>
+    </div>
+    <div class="tut-actions">
+      <button class="primary" id="btnTutorialPlay" type="button" data-i18n="tut.play">Gioca contro i bot</button>
+      <button class="ghost" id="btnTutorialHome" type="button" data-i18n="nav.home">Torna alla home</button>
+    </div>
   </div>
 </div>
 
@@ -794,6 +841,8 @@
 <div class="overlay" id="rulesOverlay" hidden>
   <div class="dialog wide-dialog scrollable">
     <h2 data-i18n="rules.title">Le regole</h2>
+    <!-- Solo lontano dal tavolo (app.js). -->
+    <button class="primary compact tut-try" id="btnTutorialTry" type="button" data-i18n="tut.try" hidden>Prova la mano guidata</button>
     <div class="rules-body" data-i18n-html="rules.body">
       <h3 class="eyebrow">Il mazzo</h3>
       <p>52 carte francesi, niente jolly. Valori dal 2 all'asso: <b>2 &lt; 3 &lt; … &lt; 10 &lt; J &lt; Q &lt; K &lt; A</b>. La briscola è sempre <b class="red">cuori ♥&#xFE0E;</b>.</p>

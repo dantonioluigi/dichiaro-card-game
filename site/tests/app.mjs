@@ -34,7 +34,11 @@ function ghost(store = {}) {
       if (prop === "then") return undefined;
       return ghost();
     },
-    set(_, prop, value) { store[prop] = value; return true; },
+    set(_, prop, value) {
+      store[prop] = value;
+      if (prop === "innerHTML" && store.children) store.children.length = 0;
+      return true;
+    },
     apply() { return ghost(); },
   });
 }
@@ -42,7 +46,25 @@ function ghost(store = {}) {
 function elementIn(page, id) {
   if (!page.has(id)) {
     // Gli attributi si annotano come negli elementi creati: «attr:aria-label».
-    const store = { setAttribute(name, value) { store["attr:" + name] = String(value); } };
+    // Degli elementi fissi si ricordano anche classi, stile e figli aggiunti.
+    const classes = new Set();
+    const store = {
+      setAttribute(name, value) { store["attr:" + name] = String(value); },
+      classes,
+      classList: {
+        add: (...names) => names.forEach((n) => classes.add(n)),
+        remove: (...names) => names.forEach((n) => classes.delete(n)),
+        contains: (name) => classes.has(name),
+        toggle(name, on = !classes.has(name)) {
+          if (on) classes.add(name);
+          else classes.delete(name);
+          return !!on;
+        },
+      },
+      style: { setProperty(name, value) { this[name] = String(value); } },
+      children: [],
+      appendChild(child) { store.children.push(child); return child; },
+    };
     page.set(id, { store, proxy: ghost(store) });
   }
   return page.get(id).proxy;
@@ -64,6 +86,7 @@ define("document", {
   createElement: () => {
     const store = { dataset: {}, style: { setProperty(name, value) { this[name] = String(value); } } };
     store.setAttribute = (name, value) => { store["attr:" + name] = String(value); };
+    store.__store = store;
     created.push(store);
     return ghost(store);
   },
@@ -131,6 +154,9 @@ let campaignLink = null;
 let campaignHandlers = null;
 let offlineLink = null;
 let offlineHandlers = null;
+// La mano guidata, quando il test la carica: il suo tavolo vero.
+let tutorialModule = null;
+let tutorialLink = null;
 // La Scalata, quando il test la carica: i suoi tavoli veri.
 let climbModule = null;
 let climbLink = null;
@@ -156,6 +182,10 @@ window.TRANS_TRANSPORT = {
         close() { link.close(); },
       };
       return dailyLink;
+    }
+    if (handlers.tutorial && tutorialModule) {
+      tutorialLink = tutorialModule.tutorialTable(handlers);
+      return tutorialLink;
     }
     if (handlers.climb && climbModule) {
       climbHandlers = handlers;
@@ -1777,6 +1807,181 @@ function renderCampaignAgain() {
   await openOnHome();
   check(prop("climbNow", "hidden") === true && text("climbCta") === "Gioca", "con il salvataggio rotto la fascia non e' «nuova»");
   localStore.delete("trans.climb");
+}
+
+/* ----------------------------------------------------------- mano guidata */
+
+{
+  tutorialModule = await import("../js/tutorial.js");
+  const { TRICK_PAUSE } = await import("../js/room.js");
+  const saved = new Map(localStore);
+  const fresh = () => { localStore.clear(); };
+  const welcomeShown = () => prop("tutorialWelcomeOverlay", "hidden") === false;
+  const heard = {};
+  globalThis.Capacitor = { Plugins: { App: { addListener: (name, fn) => { heard[name] = fn; return Promise.resolve({ remove() {} }); } } } };
+
+  // Proposta solo a chi non ha niente di salvato, e non a chi arriva da un invito.
+  fresh();
+  await openOnHome();
+  check(welcomeShown(), "al primo avvio manca la proposta della mano guidata");
+  for (const key of ["name", "pid", "stats", "campaign", "daily", "climb", "tutorial"]) {
+    fresh();
+    localStore.set("trans." + key, key === "tutorial" || key === "name" || key === "pid" ? "1" : "{}");
+    await openOnHome();
+    check(!welcomeShown(), `con «${key}» gia' salvato la mano guidata si propone lo stesso`);
+  }
+  fresh();
+  loc.hash = "#WXYZ";
+  loadApp();
+  await sleep(30);
+  check(!welcomeShown(), "chi arriva da un invito trova la proposta davanti");
+
+  // «So già giocare» e il tasto indietro la chiudono per sempre.
+  for (const [how, dismiss] of [["«So già giocare»", () => click("btnTutorialNo")], ["il tasto indietro", () => heard.backButton({})]]) {
+    fresh();
+    await openOnHome();
+    dismiss();
+    check(!welcomeShown() && localStore.get("trans.tutorial") === "1", `${how} non chiude la proposta per sempre`);
+    await openOnHome();
+    check(!welcomeShown(), `dopo ${how} la proposta torna`);
+  }
+
+  // La mano, come la vede chi impara.
+  const kids = (id) => (prop(id, "children") || []).map((el) => el.__store);
+  const lines = () => kids("coachText").map((el) =>
+    (typeof el.innerHTML === "string" ? el.innerHTML.replace(/<[^>]+>/g, "") : String(el.textContent)).replace(/︎/g, ""));
+  const cards = () => kids("hand").map((el) => ({ card: el.dataset.card, cls: String(el.className), el }));
+  const bidButtons = () => kids("bidGrid");
+  const wanted = () => cards().filter((c) => c.cls.includes("coach-target")).map((c) => c.card).join();
+  const playable = () => cards().filter((c) => typeof c.el.onclick === "function" && c.el.tabIndex === 0).map((c) => c.card).join();
+  const hasClass = (id, name) => !!prop(id, "classes") && prop(id, "classes").has(name);
+  const coaching = (id) => hasClass(id, "coaching");
+  const screenHas = (name) => hasClass("screenGame", name);
+  const next = () => click("btnCoachNext");
+  const atStep = (first) => until(() => (lines()[0] || "").startsWith(first));
+
+  fresh();
+  await openOnHome();
+  click("btnTutorialStart");
+  check(!welcomeShown() && localStore.get("trans.tutorial") === "1", "«Inizia» non chiude la proposta");
+  check(await atStep("Si gioca a prese"), `la mano non parte: ${lines()}`);
+  check(prop("screenGame", "hidden") === false && screenHas("tut") && prop("coach", "hidden") === false, "al tavolo manca la guida");
+  check(prop("chipRoom", "textContent") === "Mano guidata" && prop("chipRound", "hidden") === true && prop("btnLeave", "hidden") === true,
+        `in alto: ${prop("chipRoom", "textContent")} / round ${prop("chipRound", "hidden")} / esci ${prop("btnLeave", "hidden")}`);
+  check(lines().length === 2 && prop("btnCoachNext", "hidden") === false && prop("coachBar", "style").width === "10%",
+        `passo 1: ${lines()} / ${prop("coachBar", "style").width}`);
+  check(wanted() === "" && !coaching("hand"), "al primo passo c'e' gia' una carta indicata");
+
+  next();
+  check(lines()[0].startsWith("I cuori ♥") && wanted() === "KH" && coaching("hand"), `passo 2: ${lines()} / ${wanted()}`);
+  check(kids("coachText")[0].innerHTML.includes('<span class="red-suit">♥'), "nella guida il cuore non e' rosso");
+
+  next();
+  check(await atStep("Zia Rosetta dice 1, Nonno Pino 0"), `passo 3: ${lines()}`);
+  check(prop("bidPanel", "hidden") === false && bidButtons().map((b) => b.textContent).join() === "0,1,2,3", "manca il pannello dei numeri");
+  check(bidButtons()[2].className === "banned coach-target" && bidButtons().every((b) => b.disabled === true && !b.onclick) && !coaching("bidGrid"),
+        `al passo del numero spento si tocca: ${bidButtons().map((b) => `${b.textContent}:${b.className}:${!!b.onclick}`)}`);
+
+  next();
+  check(lines().join(" / ") === "Col K♥ una presa è quasi sicura. / Dichiara 1." && prop("btnCoachNext", "hidden") === true, `passo 4: ${lines()}`);
+  check(coaching("bidGrid") && bidButtons()[1].className === "coach-target" && typeof bidButtons()[1].onclick === "function"
+        && [0, 3].every((i) => !bidButtons()[i].onclick && bidButtons()[i].disabled === true),
+        `al passo della dichiarazione: ${bidButtons().map((b) => `${b.textContent}:${b.className}:${!!b.onclick}`)}`);
+  // Da tastiera solo l'1: con lo 0 il pannello di conferma resta chiuso.
+  const keys = listeners.keydown.at(-1);
+  keys({ key: "0", target: { tagName: "DIV" } });
+  check(prop("bidConfirm", "hidden") === true, "con lo 0 da tastiera si arriva a confermare");
+
+  bidButtons()[1].onclick();
+  check(lines()[1] === "Tocca Confermo." && prop("bidConfirm", "hidden") === false && hasClass("btnBidConfirm", "coach-target"),
+        `conferma: ${lines()}`);
+  check(bidButtons()[1].className === "chosen" && bidButtons().every((b) => !String(b.className).includes("coach-target")),
+        `al passo «Confermo» il numero resta indicato: ${bidButtons().map((b) => b.className)}`);
+  click("btnBidConfirm");
+  check(prop("bidPanel", "hidden") === true, "dopo «Confermo» il pannello resta");
+  check(lines().join() === "Col K♥ una presa è quasi sicura.", `mentre giocano i bot: ${lines()}`);
+
+  check(await atStep("Zia Rosetta ha aperto a fiori"), `passo 5: ${lines()}`);
+  check(wanted() === "9C" && playable() === "9C" && coaching("hand"), `rispondi al seme: ${wanted()} / ${playable()}`);
+  cards().find((c) => c.card === "9C").el.onclick();
+
+  check(lines()[0] === "L'A♣ è il fiore più alto: la presa va a Zia Rosetta.", `passo 6: ${lines()}`);
+  // La presa resta sul panno ben oltre il solito, finche' non si tocca «Avanti».
+  await sleep(1900);
+  I18N.setLang("it");
+  check(kids("trickArea").length === 3, `la presa non resta mentre la si spiega: ${kids("trickArea").length} carte`);
+  next();
+  check(kids("trickArea").every((el) => String(el.className).includes("collect")), "dopo «Avanti» la presa non vola da chi l'ha vinta");
+  check(await until(() => kids("trickArea").every((el) => !String(el.className).includes("collect")), TRICK_PAUSE), "la presa non sparisce");
+
+  check(await atStep("Zia Rosetta apre a picche"), `passo 7: ${lines()}`);
+  check(wanted() === "KH" && playable() === "KH" && cards().find((c) => c.card === "4D").cls.includes("blocked"),
+        `usa la briscola: ${wanted()} / ${playable()}`);
+  cards().find((c) => c.card === "KH").el.onclick();
+  check(lines()[0].startsWith("Presa tua!") && wanted() === "4D" && playable() === "4D", `passo 8: ${lines()} / ${wanted()}`);
+  cards().find((c) => c.card === "4D").el.onclick();
+
+  check(await until(() => prop("resultOverlay", "hidden") === false), "il riepilogo dei punti non compare");
+  check(prop("resultTitle", "textContent") === "Come si fanno i punti" && String(prop("tutorialNote", "textContent")).includes("Nonno Pino ha sbagliato")
+        && prop("tutorialNote", "hidden") === false, `riepilogo: ${prop("resultTitle", "textContent")} / ${prop("tutorialNote", "textContent")}`);
+  check(prop("btnTutorialNext", "hidden") === false && prop("btnNextRound", "hidden") === true && prop("resultHint", "hidden") === true,
+        "nel riepilogo della guida c'e' ancora «Prossimo round»");
+  I18N.setLang("en");
+  check(prop("resultTitle", "textContent") === "How points work" && String(prop("tutorialNote", "textContent")).includes("Nonno Pino missed")
+        && lines()[0].startsWith("Your trick!"), `in inglese: ${prop("resultTitle", "textContent")} / ${lines()}`);
+  I18N.setLang("it");
+
+  click("btnTutorialNext");
+  check(prop("tutorialEndOverlay", "hidden") === false && prop("resultOverlay", "hidden") === true, "dopo i punti non compare «Ora sai giocare»");
+  check(!localStore.has("trans.stats") && !localStore.has("trans.pid") && !localStore.has("trans.name"),
+        `la mano guidata ha salvato: ${[...localStore.keys()]}`);
+  click("btnTutorialPlay");
+  check(await until(() => prop("screenLobby", "hidden") === false) && prop("tutorialEndOverlay", "hidden") === true
+        && prop("chipRoom", "textContent") === "Contro i bot", `«Gioca contro i bot»: ${prop("chipRoom", "textContent")}`);
+
+  // Da Regole, lontano dal tavolo; a un tavolo il richiamo non c'e'.
+  click("btnRules");
+  check(prop("btnTutorialTry", "hidden") === true, "a un tavolo le Regole offrono la mano guidata");
+  await openOnHome();
+  click("btnRules");
+  check(prop("btnTutorialTry", "hidden") === false, "dalle Regole in home manca «Prova la mano guidata»");
+  click("btnTutorialTry");
+  check(await atStep("Si gioca a prese") && prop("rulesOverlay", "hidden") === true, "da Regole la mano non parte");
+  const link = tutorialLink;
+  click("btnCoachSkip");
+  check(prop("screenHome", "hidden") === false && link.table === null, "«Salta» non torna alla home o lascia il tavolo aperto");
+
+  // Alla fine, «Torna alla home» e il tasto indietro fanno la stessa cosa.
+  for (const [how, leave] of [["«Torna alla home»", () => click("btnTutorialHome")], ["il tasto indietro", () => heard.backButton({})]]) {
+    click("btnRules");
+    prop("coachText", "children").length = 0; // le frasi della mano di prima
+    click("btnTutorialTry");
+    await atStep("Si gioca a prese");
+    const table = tutorialLink;
+    // La mano intera, senza rifare i controlli di prima.
+    next();
+    next();
+    await atStep("Zia Rosetta dice 1");
+    next();
+    bidButtons()[1].onclick();
+    click("btnBidConfirm");
+    await atStep("Zia Rosetta ha aperto");
+    cards().find((c) => c.card === "9C").el.onclick();
+    next();
+    await atStep("Zia Rosetta apre a picche");
+    cards().find((c) => c.card === "KH").el.onclick();
+    cards().find((c) => c.card === "4D").el.onclick();
+    await until(() => prop("resultOverlay", "hidden") === false);
+    click("btnTutorialNext");
+    check(prop("tutorialEndOverlay", "hidden") === false, `manca la fine (${how})`);
+    leave();
+    check(prop("screenHome", "hidden") === false && prop("tutorialEndOverlay", "hidden") === true && table.table === null,
+          `${how} non torna alla home`);
+  }
+
+  delete globalThis.Capacitor;
+  localStore.clear();
+  for (const [k, v] of saved) localStore.set(k, v);
 }
 
 if (failures.length) {

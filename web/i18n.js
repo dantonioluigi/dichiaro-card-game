@@ -112,6 +112,7 @@
     "camp.kind_title": [null, "Title"],
     "camp.kind_felt": [null, "Table"],
     "camp.kind_cards": [null, "Cards"],
+    "camp.peek": [null, "Preview"],
     "feel.title": [null, "Sound and vibration"],
     "feel.sound": [null, "Sound"],
     "feel.haptics": [null, "Vibration"],
@@ -159,6 +160,9 @@
     "camp.chapter_reward": ["Premio del capitolo: {items}", "Chapter reward: {items}"],
     "camp.need_chapter": ["finisci «{title}»", "finish “{title}”"],
     "camp.need_stars": ["{n} ★", "{n} ★"],
+    // Per i mazzi da sbloccare: la frase intera, in minuscolo (la riga in vetrina la scrive con la maiuscola).
+    "camp.need_stars_deck": ["servono {n} ★", "needs {n} ★"],
+    "camp.deck_got": ["Sbloccate", "Unlocked"],
     "camp.stars_label": ["{n} stelle su 3", "{n} stars out of 3"],
     "camp.format": ["{rounds} round · {players} giocatori", "{rounds} rounds · {players} players"],
     "camp.opponents": ["avversari: {names}", "opponents: {names}"],

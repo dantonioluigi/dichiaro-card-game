@@ -1224,6 +1224,12 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .prize-art[data-cards="oro"] { background: var(--foil); }
 .camp-prize .eyebrow { margin-top: .3rem; }
 .prize-name { font-size: var(--fs-small); line-height: 1.2; color: var(--ink-soft); }
+/* Se il premio e' un mazzo di carte, sulla mappa si vedono le carte vere, a ventaglio, al posto
+   del campione astratto (in ufficio resta il campione). Il vecchio lo copre. */
+:root:not([data-mode="office"]) .prize-art[data-cards] { width: auto; height: auto; padding: 0; background: none; box-shadow: none; transform: none; }
+:root:not([data-mode="office"]) .prize-art[data-cards] > span { display: none; }
+:root:not([data-mode="office"]) .prize-art .deck-fan { --w: 38px; gap: 3px; }
+:root:not([data-mode="office"]) .camp-prize.got .prize-art[data-cards] { box-shadow: none; filter: drop-shadow(0 0 8px rgb(var(--brass-rgb) / .6)); }
 
 .camp-tabs {
   display: flex; gap: .3rem; width: fit-content; max-width: 100%; overflow-x: auto;
@@ -1270,6 +1276,33 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   width: 34px; height: 12px; border-radius: 2px; background: var(--foil);
   box-shadow: var(--shadow-1);
 }
+
+/* I mazzi da sbloccare in vetrina (app.js, #campDecks): le carte vere nel loro stile su un pezzo
+   di panno, il lucchetto (la spunta se sono tue), il nome e come si sbloccano. In ufficio le
+   carte restano sobrie: li' valgono le righe qui sopra, con il loro campione. */
+.camp-rewards .reward-decks { margin: .5rem 0 .6rem; gap: .6rem; }
+.reward-decks li { flex-direction: column; align-items: stretch; gap: .45rem; padding: .45rem .45rem .65rem; border-radius: var(--r-panel); text-align: center; }
+.reward-decks li::before { content: none; }
+.deck-stage {
+  position: relative; display: grid; place-items: center; height: 104px; overflow: hidden;
+  border-radius: var(--r-btn);
+  background: radial-gradient(80% 90% at 50% 35%, var(--felt-light), var(--felt-a) 45%, var(--felt-b) 100%);
+  box-shadow: inset 0 0 0 1px rgb(var(--brass-rgb) / .35), inset 0 6px 14px rgba(0, 0, 0, .3);
+}
+.deck-stage .deck-fan { --w: 46px; padding-top: 6px; }
+.deck-badge {
+  position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--gold);
+  background: rgba(5, 16, 12, .78); border: 1px solid var(--gold-dim);
+}
+.deck-badge svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.reward-decks li.got .deck-badge { color: var(--on-gold); background: var(--gold-grad); }
+.deck-name { font-family: var(--font-display); font-size: var(--fs-section); font-weight: 600; line-height: 1.15; color: var(--ink); }
+.deck-need { font-size: var(--fs-small); line-height: 1.3; color: var(--ink-dim); text-wrap: balance; }
+.deck-need::first-letter { text-transform: uppercase; }
+.reward-decks li.got .deck-need { color: var(--gold); }
+:root:not([data-mode="office"]) #campRewards li[data-kind="cards"] { display: none; }
+[data-mode="office"] .reward-decks { display: none; }
 
 /* --- prima della missione: il medaglione e la scheda --- */
 
@@ -1443,6 +1476,19 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .preview-copy { display: flex; flex-direction: column; line-height: 1.2; }
 .preview-copy b { font-size: var(--fs-small); }
 .preview-title { font-size: var(--fs-label); color: var(--gold); letter-spacing: .04em; }
+/* Si guarda un mazzo non ancora tuo: al posto della targhetta, come averlo. */
+.preview-plate[hidden], .preview-note[hidden] { display: none; }
+.preview-note {
+  display: flex; align-items: center; gap: .45rem; text-align: left;
+  padding: .3rem .85rem; border-radius: var(--r-btn);
+  background: var(--plate); border: 1px solid var(--plate-line);
+  font-size: var(--fs-small); color: var(--ink-soft);
+}
+.preview-note b { color: var(--gold); font-weight: 700; }
+.preview-note svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--gold); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Il tavolo di prova resta in vista mentre si scorrono le scelte: se no un mazzo guardato in
+   fondo cambierebbe qualcosa fuori dallo schermo (sul telefono sta gia' a sinistra, fermo). */
+.style-sheet .style-preview { position: sticky; top: 0; z-index: 3; }
 
 .style-group { text-align: left; }
 /* Suoni e vibrazione: acceso e' il pulsante d'oro, come uno stile scelto; spento,
@@ -1484,6 +1530,18 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
     linear-gradient(160deg, var(--ivory), var(--card-face));
 }
 #styleCards .ghost[data-value="figure"]::before { content: "K"; }
+/* I mazzi non ancora tuoi: si vedono col lucchetto e un tocco li mostra sul tavolo di prova,
+   senza sceglierli (tratteggio d'oro; quello scelto resta pieno). In ufficio non ci sono. */
+#styleCards .ghost.locked { position: relative; }
+#styleCards .ghost .lk {
+  position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--gold);
+  background: rgba(5, 16, 12, .78); border: 1px solid var(--gold-dim);
+}
+#styleCards .ghost .lk svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Il tratteggio e' un outline come l'anello di focus: chi naviga da tastiera vede l'anello, non il tratteggio. */
+#styleCards .ghost.peek:not(:focus-visible) { outline: 2px dashed var(--gold); outline-offset: 2px; }
+[data-mode="office"] #styleCards .ghost.locked { display: none; }
 
 /* ===================================================== sfida del giorno --
    In home il foglietto del calendario; nella schermata il biglietto del giorno
@@ -1749,21 +1807,30 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 
 /* Gli stili delle carte sbloccati: solo sul proprio schermo, sulle carte in mano e
    sul tavolo. Niente ombre: le usano carta vincente, carte giocabili e passaggio
-   del mouse. In modalita' ufficio le carte restano quelle sobrie. */
-:root[data-cards="quattro"]:not([data-mode="office"]) .card[data-suit="D"] { color: #1d5fc4; }
-:root[data-cards="quattro"]:not([data-mode="office"]) .card[data-suit="C"] { color: #17803d; }
-:root[data-cards="antiche"]:not([data-mode="office"]) .card:not(.back) {
+   del mouse. In modalita' ufficio le carte restano quelle sobrie.
+   Le regole valgono per le carte sotto la radice (quello che hai scelto) e, con lo
+   stesso aspetto, per le tre carte di prova di .deck-fan (l'anteprima di un mazzo,
+   anche non tuo). Le carte di .deck-fan restano fuori dalle regole della radice,
+   se no vestirebbero tutte come il mazzo che hai scelto; e non hanno il lampo. */
+:root[data-cards="quattro"]:not([data-mode="office"]) :not(.deck-fan) > .card[data-suit="D"],
+.deck-fan[data-cards="quattro"] > .card[data-suit="D"] { color: #1d5fc4; }
+:root[data-cards="quattro"]:not([data-mode="office"]) :not(.deck-fan) > .card[data-suit="C"],
+.deck-fan[data-cards="quattro"] > .card[data-suit="C"] { color: #17803d; }
+:root[data-cards="antiche"]:not([data-mode="office"]) :not(.deck-fan) > .card:not(.back),
+.deck-fan[data-cards="antiche"] > .card:not(.back) {
   background: linear-gradient(160deg, #f8eed6, #e6d3a8);
   border-color: rgba(92, 64, 26, .45);
   color: #2a2016;
   font-family: Georgia, "Times New Roman", serif;
 }
-:root[data-cards="antiche"]:not([data-mode="office"]) .card.red:not(.back) { color: #8f2a1d; }
+:root[data-cards="antiche"]:not([data-mode="office"]) :not(.deck-fan) > .card.red:not(.back),
+.deck-fan[data-cards="antiche"] > .card.red:not(.back) { color: #8f2a1d; }
 /* Carte d'oro: foglia d'oro laminata. Bande chiare e scure come i riflessi del
    metallo, una grana sottile da lamina spazzolata, segni incisi e un lampo di luce
    che ogni tanto ci passa sopra. Il lampo si muove con transform su un livello a
    parte: costa poco anche sul telefono. */
-:root[data-cards="oro"]:not([data-mode="office"]) .card:not(.back) {
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card:not(.back),
+.deck-fan[data-cards="oro"] > .card:not(.back) {
   overflow: hidden; /* il lampo resta dentro la carta */
   border: 1px solid #7d5810;
   color: #3a2804;
@@ -1772,34 +1839,40 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
     linear-gradient(135deg, #9a6a15 0%, #f2d67a 14%, #c4912b 28%, #fff2ad 44%, #b78722 57%,
                     #f5da83 70%, #a5741a 84%, #e8c462 100%);
 }
-:root[data-cards="oro"]:not([data-mode="office"]) .card.red:not(.back) { color: #7c1410; }
-:root[data-cards="oro"]:not([data-mode="office"]) .card:not(.back) .corner {
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card.red:not(.back),
+.deck-fan[data-cards="oro"] > .card.red:not(.back) { color: #7c1410; }
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card:not(.back) .corner,
+.deck-fan[data-cards="oro"] > .card:not(.back) .corner {
   text-shadow: 0 1px 0 rgba(255, 246, 205, .75); /* inciso nel metallo */
 }
-:root[data-cards="oro"]:not([data-mode="office"]) .card:not(.back) .pip-big {
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card:not(.back) .pip-big,
+.deck-fan[data-cards="oro"] > .card:not(.back) .pip-big {
   text-shadow: 0 1px 0 rgba(255, 246, 205, .75); /* inciso, come il numero */
 }
-:root[data-cards="oro"]:not([data-mode="office"]) .card:not(.back)::after {
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card:not(.back)::after {
   content: ""; position: absolute; top: 0; bottom: 0; left: -150%; width: 150%;
   pointer-events: none;
   background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, .6) 50%, transparent 75%);
   animation: foil-glint 7s ease-in-out infinite;
 }
 /* Non tutte insieme: un'onda lungo la mano. */
-:root[data-cards="oro"]:not([data-mode="office"]) .card:nth-child(3n+2):not(.back)::after { animation-delay: .5s; }
-:root[data-cards="oro"]:not([data-mode="office"]) .card:nth-child(3n):not(.back)::after { animation-delay: 1s; }
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card:nth-child(3n+2):not(.back)::after { animation-delay: .5s; }
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card:nth-child(3n):not(.back)::after { animation-delay: 1s; }
 
 /* Carte con le figure: re, regina e fante disegnati a doppia testa (i simboli
    fig-* in index.html, scritti da site/tools/figure.py). Il disegno c'e' in ogni
    J, Q e K, ma si vede solo con questo stile e mai in modalita' ufficio. */
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 .card .figure { display: none; }
-:root[data-cards="figure"]:not([data-mode="office"]) .card .figure {
+:root[data-cards="figure"]:not([data-mode="office"]) :not(.deck-fan) > .card .figure,
+.deck-fan[data-cards="figure"] > .card .figure {
   display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
 }
-:root[data-cards="figure"]:not([data-mode="office"]) .card.court .pip-big { display: none; }
+:root[data-cards="figure"]:not([data-mode="office"]) :not(.deck-fan) > .card.court .pip-big,
+.deck-fan[data-cards="figure"] > .card.court .pip-big { display: none; }
 /* Il numero sopra il disegno: sta nella tacca della cornice. */
-:root[data-cards="figure"]:not([data-mode="office"]) .card.court .corner { position: relative; }
+:root[data-cards="figure"]:not([data-mode="office"]) :not(.deck-fan) > .card.court .corner,
+.deck-fan[data-cards="figure"] > .card.court .corner { position: relative; }
 /* Le vesti, seme per seme, coi quattro colori delle carte di una volta. */
 [data-suit="S"] { --fig-robe: #27467e; --fig-robe2: #20242c; --fig-accent: #b3362b; }
 [data-suit="H"] { --fig-robe: #b3362b; --fig-robe2: #27467e; --fig-accent: #d29d36; }
@@ -1809,6 +1882,14 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .fig-robe2 { fill: var(--fig-robe2); }
 .fig-accent { fill: var(--fig-accent); }
 .fig-stripe { stroke: var(--fig-robe2); }
+/* Le tre carte di prova di un mazzo (app.js, deckFan): in vetrina fra i premi e sul premio
+   della mappa. Ferme: niente animazioni che non finiscono. In ufficio non ci sono. */
+.deck-fan { --w: 40px; display: flex; justify-content: center; align-items: center; gap: calc(var(--w) * .16); }
+.deck-fan .card { --cw: var(--w); position: relative; }
+.deck-fan .card:first-child { transform: rotate(-7deg); }
+.deck-fan .card:nth-child(2) { transform: translateY(calc(var(--w) * -.12)); }
+.deck-fan .card:last-child { transform: rotate(7deg); }
+[data-mode="office"] .deck-fan { display: none; }
 @keyframes foil-glint {
   0%, 78% { transform: translateX(0); }
   100% { transform: translateX(200%); }
@@ -1884,6 +1965,9 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .camp-prize .eyebrow { margin-top: .15rem; }
   .prize-art { width: 46px; padding: 4px; border-radius: 8px; }
   .prize-name { font-size: var(--fs-label); }
+  /* Il premio a ventaglio: tre carte sovrapposte, se no escono dallo schermo (il posto e' largo 84px). */
+  :root:not([data-mode="office"]) .prize-art .deck-fan { --w: 26px; gap: 0; }
+  .prize-art .deck-fan .card + .card { margin-left: -9px; }
   .camp-tabs button:not(.active) .tab-t { display: none; }
   .camp-tabs { overflow: visible; }
   .back-btn span { display: none; }
@@ -2798,4 +2882,22 @@ button.chip.goal.static::after { display: none; }
   .tut-end > p { margin-bottom: .5rem; font-size: var(--fs-small); }
   .tut-specials { gap: .5rem; margin-bottom: .6rem; }
   .tut-specials div { padding: .4rem; }
+}
+
+/* Le anteprime dei mazzi sul telefono in orizzontale: quattro vetrine in fila, ventaglio piu'
+   stretto sulla mappa, la nota dell'anteprima su due righe. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .camp-rewards .reward-decks { gap: .45rem; margin: .35rem 0 .45rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .reward-decks li { padding: .3rem .3rem .45rem; gap: .3rem; }
+  .deck-stage { height: 62px; }
+  .deck-stage .deck-fan { --w: 27px; padding-top: 4px; }
+  .deck-badge { width: 20px; height: 20px; top: 4px; right: 4px; }
+  .deck-badge svg { width: 11px; height: 11px; }
+  .deck-name { font-size: var(--fs-small); }
+  .deck-need { font-size: var(--fs-label); }
+  :root:not([data-mode="office"]) .prize-art .deck-fan { --w: 24px; gap: 0; }
+  .prize-art .deck-fan .card + .card { margin-left: -8px; }
+  .preview-note { flex-direction: column; gap: .3rem; padding: .25rem .5rem; text-align: center; font-size: var(--fs-label); }
+  .preview-note .note-sep, .preview-note svg { display: none; }
+  .preview-note .note-rest { display: block; }
 }

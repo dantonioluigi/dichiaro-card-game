@@ -79,6 +79,7 @@
     blindRound: null,  // il round giocato al buio, finche' le carte sono coperte
     revealAt: 0,
     campChapter: null, // il capitolo aperto nella campagna
+    peekCards: null, // il mazzo non ancora tuo che si sta guardando in Personalizza
     dailyDay: null,    // il giorno scelto nella sfida del giorno
     badgeYear: null,   // l'anno e il mese scelti nella bacheca dei distintivi
     badgeMonth: null,
@@ -1816,6 +1817,31 @@
     cards: { quattro: "cards.quattro", antiche: "cards.antiche", figure: "cards.figure", oro: "cards.oro" },
   };
 
+  /** Tre carte di prova vestite di uno stile, come sul tavolino di Personalizza. Solo da
+   *  guardare: il nome e come si sblocca li dice il testo accanto. */
+  function deckFan(style) {
+    const fan = document.createElement("div");
+    fan.className = "deck-fan";
+    fan.dataset.cards = style;
+    fan.setAttribute("aria-hidden", "true");
+    // Le figure si vedono meglio su re, donna e fante; gli altri stili su un numero e due figure.
+    for (const code of style === "figure" ? ["KH", "QS", "JC"] : ["AS", "QD", "8C"]) fan.appendChild(cardEl(code));
+    return fan;
+  }
+
+  const ICON_LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const ICON_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+  /** Come si sblocca un mazzo, in minuscolo: «finisci «I compiti»», «servono 60 ★». */
+  function deckNeed(reward) {
+    const C = camp();
+    if (reward.unlock.chapter) {
+      const chapter = C.CHAPTERS.find((c) => c.id === reward.unlock.chapter);
+      return t("camp.need_chapter", { title: L(chapter && chapter.title) });
+    }
+    return t("camp.need_stars_deck", { n: reward.unlock.stars });
+  }
+
   function lookName(kind, value) {
     const names = LOOK_NAMES[kind];
     return names && typeof value === "string" && Object.hasOwn(names, value) ? t(names[value]) : "";
@@ -1851,7 +1877,9 @@
   }
 
   function applyCards() {
-    const cards = loadLook().cards;
+    // In Personalizza si puo' guardare un mazzo non ancora tuo: lo si vede sul tavolo
+    // di prova, ma lo stile scelto (e salvato) resta quello di prima.
+    const cards = app.peekCards || loadLook().cards;
     const root = document.documentElement;
     if (cards) root.dataset.cards = cards;
     else delete root.dataset.cards;
@@ -2033,6 +2061,9 @@
         `<span class="prize-art"${art}><span></span></span>` +
         `<span class="eyebrow">${escapeHtml(t("camp.prize"))}</span>` +
         `<span class="prize-name">${items.map(escapeHtml).join("<br>")}</span>`;
+      // Le carte vere, a ventaglio, al posto del campione astratto (in ufficio resta il
+      // campione: li' le carte sono sobrie, uguali per tutti gli stili).
+      if (cards) prize.querySelector(".prize-art").appendChild(deckFan(cards.value));
       path.appendChild(prize);
       section.appendChild(path);
       box.appendChild(section);
@@ -2069,6 +2100,33 @@
         : t("camp.need_stars", { n: reward.unlock.stars });
       li.textContent = `${got ? "✓" : "🔒"} ${lookName(reward.kind, reward.value)} — ${need}`;
       rewards.appendChild(li);
+    });
+
+    // I mazzi di carte in vetrina: tre carte vere nel loro stile, il lucchetto o la spunta e come
+    // si sblocca. Le righe qui sopra restano per la modalita' ufficio (li' le carte sono sobrie).
+    const decks = $("campDecks");
+    decks.innerHTML = "";
+    C.REWARDS.filter((r) => r.kind === "cards").forEach((reward) => {
+      const got = C.rewardUnlocked(progress, reward);
+      const li = document.createElement("li");
+      li.className = got ? "got" : "";
+      li.dataset.value = reward.value;
+      const stage = document.createElement("span");
+      stage.className = "deck-stage";
+      stage.appendChild(deckFan(reward.value));
+      const badge = document.createElement("span");
+      badge.className = "deck-badge";
+      badge.setAttribute("aria-hidden", "true");
+      badge.innerHTML = got ? ICON_TICK : ICON_LOCK;
+      stage.appendChild(badge);
+      const name = document.createElement("span");
+      name.className = "deck-name";
+      name.textContent = lookName("cards", reward.value);
+      const need = document.createElement("span");
+      need.className = "deck-need";
+      need.textContent = got ? t("camp.deck_got") : deckNeed(reward);
+      li.append(stage, name, need);
+      decks.appendChild(li);
     });
   }
 
@@ -2432,8 +2490,19 @@
   }
 
   function openStyle() {
+    app.peekCards = null;
+    applyCards();
     fillStyle();
     $("styleOverlay").hidden = false;
+  }
+
+  /** Chiude Personalizza: un mazzo guardato senza sceglierlo torna a quello di prima. */
+  function closeStyle() {
+    if (app.peekCards) {
+      app.peekCards = null;
+      applyCards();
+    }
+    $("styleOverlay").hidden = true;
   }
 
   /** Per ogni tipo di premio: quello di sempre e quelli sbloccati, gia' scelti in evidenza. */
@@ -2460,11 +2529,38 @@
           const next = { ...loadLook() };
           if (value) next[kind] = value;
           else delete next[kind];
+          // Scegliere un mazzo (o tornare al classico) chiude l'anteprima di un altro.
+          if (kind === "cards") app.peekCards = null;
           saveLook(next);
           fillStyle();
           renderProfile();
         };
         box.appendChild(btn);
+      }
+      // I mazzi non ancora tuoi si vedono, col lucchetto: un tocco li mostra sul tavolo di
+      // prova, senza cambiare quello che hai scelto; un secondo tocco torna indietro.
+      if (kind === "cards") {
+        for (const reward of C.REWARDS.filter((r) => r.kind === "cards" && !can.cards.includes(r.value))) {
+          const name = lookName("cards", reward.value);
+          const peeking = app.peekCards === reward.value;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ghost locked" + (peeking ? " peek" : "");
+          btn.textContent = name;
+          btn.dataset.value = reward.value; // il campione nel pulsante, come per quelli sbloccati
+          btn.setAttribute("aria-pressed", String(peeking));
+          btn.setAttribute("aria-label", `${name}, ${deckNeed(reward)}`);
+          btn.insertAdjacentHTML("beforeend", `<span class="lk" aria-hidden="true">${ICON_LOCK}</span>`);
+          btn.onclick = () => {
+            app.peekCards = peeking ? null : reward.value;
+            applyCards();
+            fillStyle();
+            // I pulsanti sono stati ridisegnati: chi usa la tastiera ritrova il fuoco sul mazzo che ha toccato.
+            const again = Array.from(box.children).find((b) => b.dataset.value === reward.value && String(b.className).startsWith("ghost locked"));
+            if (again) again.focus();
+          };
+          box.appendChild(btn);
+        }
       }
     }
 
@@ -2476,6 +2572,11 @@
     $("previewAvatar").textContent = initialOf(name);
     $("previewName").textContent = name;
     $("previewTitle").textContent = lookName("title", look.title);
+    // Si guarda un mazzo non ancora tuo: al posto della targhetta, come averlo.
+    const peeked = C.REWARDS.find((r) => r.kind === "cards" && r.value === app.peekCards && !can.cards.includes(r.value));
+    $("previewPlate").hidden = !!peeked;
+    $("previewNote").hidden = !peeked;
+    if (peeked) $("previewNeed").textContent = deckNeed(peeked);
   }
 
   /* ---------------------------------------------------- sfida del giorno -- */
@@ -4018,10 +4119,10 @@
     $("btnCampHome").onclick = showHomeView;
     $("btnStyle").onclick = openStyle;
     $("btnStyle").hidden = !campaignAvailable() || $("screenHome").hidden; // si parte dalla home
-    $("btnCloseStyle").onclick = () => { $("styleOverlay").hidden = true; };
+    $("btnCloseStyle").onclick = closeStyle;
     $("btnSound").onclick = () => toggleFeel("sound");
     $("btnHaptics").onclick = () => toggleFeel("haptics");
-    $("styleOverlay").onclick = (e) => { if (e.target === $("styleOverlay")) $("styleOverlay").hidden = true; };
+    $("styleOverlay").onclick = (e) => { if (e.target === $("styleOverlay")) closeStyle(); };
     $("btnMissionStart").onclick = () => { if (pendingMission) startMission(pendingMission); };
     $("btnMissionCancel").onclick = closeMission;
     $("missionOverlay").onclick = (e) => { if (e.target === $("missionOverlay")) closeMission(); };
@@ -4145,7 +4246,7 @@
       closeMission();
       closeClimbBrief();
       closeClimbTal();
-      $("styleOverlay").hidden = true;
+      closeStyle();
       $("specialOverlay").hidden = true;
       closeBadges();
       closeStats();

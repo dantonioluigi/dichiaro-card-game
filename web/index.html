@@ -210,6 +210,9 @@
     <nav class="camp-tabs" id="campTabs" aria-label="Capitoli" data-i18n-attr="aria-label:camp.chapters"></nav>
     <div class="camp-rewards">
       <h3 class="eyebrow" data-i18n="camp.rewards">Premi</h3>
+      <!-- Le carte da sbloccare in vetrina (le disegna app.js: tre carte vere, la condizione);
+           in modalita' ufficio le carte restano sobrie e si vedono solo le righe qui sotto. -->
+      <ul class="reward-decks" id="campDecks"></ul>
       <ul id="campRewards"></ul>
     </div>
   </section>
@@ -743,9 +746,14 @@
         <div class="card red court" data-suit="D"><svg class="figure" viewBox="0 0 100 145" aria-hidden="true" focusable="false"><use href="#fig-Q"/><use href="#fig-medal-D"/></svg><span class="corner"><span>Q</span><span>♦&#xFE0E;</span></span><span class="pip-big">♦&#xFE0E;</span><span class="corner br"><span>Q</span><span>♦&#xFE0E;</span></span></div>
         <div class="card" data-suit="C"><span class="corner"><span>8</span><span>♣&#xFE0E;</span></span><span class="pip-big">♣&#xFE0E;</span><span class="corner br"><span>8</span><span>♣&#xFE0E;</span></span></div>
       </div>
-      <div class="preview-plate">
+      <div class="preview-plate" id="previewPlate">
         <span class="disc avatar self" id="previewAvatar">?</span>
         <span class="preview-copy"><b id="previewName"></b><span class="preview-title" id="previewTitle"></span></span>
+      </div>
+      <!-- Si guarda un mazzo non ancora tuo: al posto della targhetta dice come averlo. -->
+      <div class="preview-note" id="previewNote" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        <span><b data-i18n="camp.peek">Anteprima</b><span class="note-sep"> · </span><span class="note-rest" id="previewNeed"></span></span>
       </div>
     </div>
     <p class="dialog-sub" data-i18n="camp.style_hint">Il titolo e il tavolo li vedono tutti ai tavoli che crei; lo stile delle carte solo tu.</p>

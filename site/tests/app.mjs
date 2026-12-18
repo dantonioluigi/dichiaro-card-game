@@ -73,6 +73,7 @@ const element = (id) => elementIn(stores, id);
 const prop = (id, name) => (stores.get(id) || { store: {} }).store[name];
 
 const created = []; // gli elementi che l'app crea (carte, didascalie...) con quello che gli assegna
+const focused = []; // gli elementi creati a cui l'app ha dato il fuoco (.focus()), in ordine
 const listeners = {};
 const rootStore = { dataset: {} }; // <html>: modalita' ufficio, tavolo e dorso
 const localStore = new Map([["trans.pid", "p-test"], ["trans.name", "Luigi"]]);
@@ -86,6 +87,7 @@ define("document", {
   createElement: () => {
     const store = { dataset: {}, style: { setProperty(name, value) { this[name] = String(value); } } };
     store.setAttribute = (name, value) => { store["attr:" + name] = String(value); };
+    store.focus = () => { focused.push(store); };
     store.__store = store;
     created.push(store);
     return ghost(store);
@@ -732,9 +734,34 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   // Aperti il circolo e il torneo (dove ora sta "Al buio", gia' vinta); chiusi gli altri tre.
   check(cards.filter((c) => c.disabled === true).length === 18, "capitoli aperti sbagliati per chi arriva dalla prima campagna");
 
+  // Le vetrine dei mazzi, in Premi: quattro, nell'ordine dei premi, ognuna con tre carte vere nel suo
+  // stile. Solo il mazzo sbloccato ha la spunta; gli altri il lucchetto e come averli.
+  const byClass = (name) => created.filter((s) => s.className === name);
+  const deckTiles = created.filter((s) => s.dataset && s.dataset.value && !s.dataset.kind && (s.className === "got" || s.className === ""));
+  check(deckTiles.map((s) => s.dataset.value + (s.className === "got" ? "*" : "")).join() === "quattro*,antiche,figure,oro",
+        `vetrine dei mazzi in Premi: ${deckTiles.map((s) => s.dataset.value + (s.className === "got" ? "*" : "")).join()}`);
+  check(byClass("deck-name").map((s) => s.textContent).join("|") === "Carte a quattro colori|Carte antiche|Carte con le figure|Carte d'oro",
+        `nomi nelle vetrine: ${byClass("deck-name").map((s) => s.textContent).join("|")}`);
+  check(byClass("deck-need").map((s) => s.textContent).join("|") === "Sbloccate|finisci «Il tavolo matto»|servono 60 ★|servono 90 ★",
+        `condizioni nelle vetrine: ${byClass("deck-need").map((s) => s.textContent).join("|")}`);
+  check(byClass("deck-badge").map((s) => (String(s.innerHTML).includes("<rect") ? "lucchetto" : "spunta")).join() === "spunta,lucchetto,lucchetto,lucchetto",
+        "la spunta o il lucchetto non stanno sui mazzi giusti");
+  // Le vetrine piu' il premio sulla mappa dei due capitoli che regalano un mazzo (compiti e tavolo matto).
+  const fans = byClass("deck-fan");
+  check(fans.map((s) => s.dataset.cards).sort().join() === "antiche,antiche,figure,oro,quattro,quattro",
+        `ventagli di prova: ${fans.map((s) => s.dataset.cards).sort().join()}`);
+  check(fans.every((s) => s["attr:aria-hidden"] === "true"), "i ventagli di prova non sono nascosti a chi usa un lettore di schermo");
+  // Il mazzo con le figure si prova su re, donna e fante (le sole carte col disegno), gli altri su asso, donna e otto.
+  const drawn = (rank) => created.filter((s) => String(s.innerHTML).includes(`href="#fig-${rank}"`)).length;
+  check(drawn("K") === 1 && drawn("J") === 1 && drawn("Q") === 6,
+        `carte di prova: re ${drawn("K")}, fante ${drawn("J")}, donne ${drawn("Q")} (attesi 1, 1, 6)`);
+  check(created.filter((s) => s.dataset && ["AS", "8C"].includes(s.dataset.card)).length === 10,
+        "le carte di prova degli altri mazzi non sono asso e otto");
+
   // Personalizza: solo i premi sbloccati, e quello scelto si applica subito.
   const pick = (text) => {
-    const button = created.filter((s) => s.textContent === text).pop();
+    // Solo quello che si tocca: un testo uguale in una didascalia non e' un pulsante.
+    const button = created.filter((s) => s.textContent === text && typeof s.onclick === "function").pop();
     if (button) { created.length = 0; button.onclick(); }
     return !!button;
   };
@@ -743,11 +770,89 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   created.length = 0;
   click("btnStyle");
   check(prop("styleOverlay", "hidden") === false, "«Personalizza» non si apre");
-  check(!created.some((s) => ["Tavolo bordeaux", "Carte con le figure"].includes(s.textContent)), "in Personalizza c'e' un premio non ancora sbloccato");
+  // Tavoli e titoli non ancora sbloccati non si vedono. I mazzi si': col lucchetto, per guardarli.
+  check(!created.some((s) => ["Tavolo bordeaux", "Tavolo oro nero", "Maestro di Dichiaro", "Leggenda"].includes(s.textContent)),
+        "in Personalizza c'e' un tavolo o un titolo non ancora sbloccato");
+  const lockedDecks = () => created.filter((s) => typeof s.className === "string" && s.className.startsWith("ghost locked"));
+  check(lockedDecks().map((b) => b.dataset.value).join() === "antiche,figure,oro", `mazzi col lucchetto: ${lockedDecks().map((b) => b.dataset.value).join()}`);
+  check(lockedDecks().map((b) => b["attr:aria-label"]).join("|") === "Carte antiche, finisci «Il tavolo matto»|Carte con le figure, servono 60 ★|Carte d'oro, servono 90 ★",
+        `etichette dei mazzi col lucchetto: ${lockedDecks().map((b) => b["attr:aria-label"]).join("|")}`);
+  check(lockedDecks().every((b) => b["attr:aria-pressed"] === "false") && lockedDecks().every((b) => String(b.className) === "ghost locked"),
+        "all'inizio un mazzo col lucchetto risulta gia' guardato");
+  check(created.filter((s) => s.textContent === "Carte a quattro colori" && s.className.startsWith("ghost") && !s.className.includes("locked")).length === 1,
+        "il mazzo sbloccato non e' un pulsante normale");
+  check(prop("previewNote", "hidden") === true && prop("previewPlate", "hidden") === false, "aprendo Personalizza l'avviso dell'anteprima c'e' gia'");
+
+  // Un tocco su un mazzo non tuo lo mostra sul tavolo di prova, con come averlo; non cambia quello che hai scelto.
+  const look0 = localStore.get("trans.look");
+  const cards0 = rootStore.dataset.cards;
+  focused.length = 0;
+  check(pick("Carte con le figure"), "in Personalizza manca il mazzo con le figure, col lucchetto");
+  check(rootStore.dataset.cards === "figure", `guardando le figure il tavolo di prova ha ${rootStore.dataset.cards}`);
+  // I pulsanti si ridisegnano a ogni tocco: il fuoco da tastiera deve tornare sul mazzo toccato.
+  check(focused.length === 1 && focused[0].dataset.value === "figure" && focused[0].className === "ghost locked peek",
+        `dopo il tocco il fuoco non e' sul mazzo guardato: ${focused.map((f) => f.dataset.value + ":" + f.className).join()}`);
+  check(localStore.get("trans.look") === look0, "guardare un mazzo cambia la scelta salvata");
+  check(prop("previewNote", "hidden") === false && prop("previewPlate", "hidden") === true && prop("previewNeed", "textContent") === "servono 60 ★",
+        `avviso dell'anteprima: ${prop("previewNote", "hidden")} / ${prop("previewPlate", "hidden")} / ${prop("previewNeed", "textContent")}`);
+  check(lockedDecks().map((b) => `${b.dataset.value}:${b.className}:${b["attr:aria-pressed"]}`).join() === "antiche:ghost locked:false,figure:ghost locked peek:true,oro:ghost locked:false",
+        `solo il mazzo guardato e' evidenziato: ${lockedDecks().map((b) => `${b.dataset.value}:${b.className}:${b["attr:aria-pressed"]}`).join()}`);
+  // Un altro mazzo non tuo prende il posto del primo.
+  check(pick("Carte d'oro") && rootStore.dataset.cards === "oro" && prop("previewNeed", "textContent") === "servono 90 ★",
+        `dalle figure all'oro: ${rootStore.dataset.cards} / ${prop("previewNeed", "textContent")}`);
+  check(pick("Carte antiche") && rootStore.dataset.cards === "antiche" && prop("previewNeed", "textContent") === "finisci «Il tavolo matto»",
+        `dall'oro alle antiche: ${rootStore.dataset.cards} / ${prop("previewNeed", "textContent")}`);
+  // Secondo tocco sullo stesso: si smette di guardare e tutto torna com'era.
+  check(pick("Carte antiche") && rootStore.dataset.cards === cards0 && prop("previewNote", "hidden") === true && prop("previewPlate", "hidden") === false
+        && lockedDecks().every((b) => b.className === "ghost locked"),
+        `secondo tocco: ${rootStore.dataset.cards} / ${prop("previewNote", "hidden")}`);
+  // Chiudere Personalizza guardando un mazzo (pulsante, Esc) non lo lascia addosso, ne' lo salva.
+  pick("Carte d'oro");
+  click("btnCloseStyle");
+  check(rootStore.dataset.cards === cards0 && localStore.get("trans.look") === look0 && prop("styleOverlay", "hidden") === true,
+        `chiudendo con un mazzo guardato: ${rootStore.dataset.cards} / ${localStore.get("trans.look")}`);
+  created.length = 0;
+  click("btnStyle");
+  check(prop("previewNote", "hidden") === true && lockedDecks().every((b) => b.className === "ghost locked") && rootStore.dataset.cards === cards0,
+        "riaprendo Personalizza l'anteprima di prima e' ancora accesa");
+  pick("Carte con le figure");
+  check(rootStore.dataset.cards === "figure", "guardare le figure, la seconda volta");
+  for (const fn of listeners.keydown || []) fn({ key: "Escape", preventDefault() {} });
+  check(rootStore.dataset.cards === cards0 && prop("styleOverlay", "hidden") === true && localStore.get("trans.look") === look0,
+        `Esc con un mazzo guardato: ${rootStore.dataset.cards} / ${prop("styleOverlay", "hidden")}`);
+  // Toccare lo sfondo chiude come il pulsante; toccare dentro il riquadro no.
+  created.length = 0;
+  click("btnStyle");
+  pick("Carte d'oro");
+  prop("styleOverlay", "onclick")({ target: {} });
+  check(prop("styleOverlay", "hidden") === false && rootStore.dataset.cards === "oro", "toccando dentro il riquadro Personalizza si chiude o perde l'anteprima");
+  prop("styleOverlay", "onclick")({ target: element("styleOverlay") });
+  check(prop("styleOverlay", "hidden") === true && rootStore.dataset.cards === cards0 && localStore.get("trans.look") === look0,
+        `toccando lo sfondo con un mazzo guardato: ${rootStore.dataset.cards} / ${prop("styleOverlay", "hidden")}`);
+  created.length = 0;
+  click("btnStyle");
+  // In inglese: etichette e avviso nella lingua; cambiando lingua l'anteprima resta, tradotta.
+  created.length = 0;
+  I18N.setLang("en");
+  check(lockedDecks().map((b) => b["attr:aria-label"]).join("|") === "Vintage cards, finish “The mad table”|Picture cards, needs 60 ★|Golden cards, needs 90 ★",
+        `etichette in inglese: ${lockedDecks().map((b) => b["attr:aria-label"]).join("|")}`);
+  check(pick("Golden cards") && prop("previewNeed", "textContent") === "needs 90 ★", `avviso in inglese: ${prop("previewNeed", "textContent")}`);
+  created.length = 0;
+  I18N.setLang("it");
+  check(prop("previewNote", "hidden") === false && prop("previewNeed", "textContent") === "servono 90 ★" && rootStore.dataset.cards === "oro",
+        `cambiando lingua con un mazzo guardato: ${prop("previewNeed", "textContent")} / ${rootStore.dataset.cards}`);
+  click("btnCloseStyle");
+  created.length = 0;
+  click("btnStyle");
+
+  // Scegliere un mazzo tuo mentre se ne guarda un altro: vale la scelta, l'anteprima si chiude.
+  pick("Carte d'oro");
   check(pick("Tavolo blu notte") && pick("Carte a quattro colori") && pick("Giocatore di circolo"), "in Personalizza mancano i premi sbloccati");
   const look = JSON.parse(localStore.get("trans.look") || "{}");
   check(look.felt === "notte" && look.cards === "quattro" && look.title === "circolo", `premi scelti non salvati: ${JSON.stringify(look)}`);
   check(rootStore.dataset.cards === "quattro", "lo stile delle carte scelto non si applica");
+  check(prop("previewNote", "hidden") === true && lockedDecks().every((b) => b.className === "ghost locked"),
+        "scegliendo un mazzo tuo l'anteprima dell'altro resta accesa");
   click("btnCloseStyle");
 
   // Una missione del secondo capitolo: riquadro, partita offline, esito salvato.
@@ -1579,6 +1684,13 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(I18N.t("nav.home") === "Back to Home" && I18N.t("camp.back") === "Back to the campaign",
         `in inglese: ${I18N.t("nav.home")} / ${I18N.t("camp.back")}`);
   I18N.setLang("it");
+
+  // I pezzi di pagina delle anteprime dei mazzi: il finto DOM inventa gli elementi che mancano, la pagina vera no.
+  for (const id of ["campDecks", "previewPlate", "previewNote", "previewNeed"]) {
+    check(html.split(`id="${id}"`).length === 2, `in index.html l'elemento ${id} non c'e' una volta sola`);
+  }
+  check(/id="previewNote" hidden/.test(html) && /data-i18n="camp\.peek"/.test(html), "l'avviso dell'anteprima non parte nascosto o non ha la sua scritta");
+  check(html.indexOf('id="campDecks"') < html.indexOf('id="campRewards"'), "le vetrine dei mazzi non stanno sopra l'elenco dei premi");
 }
 
 function renderCampaignAgain() {

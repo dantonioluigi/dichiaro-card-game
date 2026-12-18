@@ -171,7 +171,9 @@ Un capitolo si apre finendo quello prima.
 colorati**, che vedono anche gli altri giocatori (il tavolo è quello di chi lo
 crea), e **mazzi** che vedi solo tu: quattro colori, carte antiche, carte con le
 figure (re, donna e fante disegnati, a 60 stelle) e carte d'oro (a 90). Si scelgono
-con *Personalizza*, in alto accanto a *Regole*. Per provare i premi senza giocare
+con *Personalizza*, in alto accanto a *Regole*. I mazzi ancora da sbloccare si vedono
+comunque: in *Premi* con tre carte vere e come averli, e in *Personalizza* un tocco sul
+lucchetto li mostra sul tavolo di prova, senza sceglierli. Per provare i premi senza giocare
 tutto: sette tocchi sul titolo *Campagna* e una conferma sbloccano tutto su quel
 dispositivo (rifatto, si riparte da zero).
 

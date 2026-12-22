@@ -1927,6 +1927,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .player-seat { font-size: var(--fs-label); padding: .25rem .5rem .25rem .25rem; gap: .35rem; }
   .player-seat .avatar { --size: 26px; }
   .player-seat .bid-badge { margin: calc(-.25rem - 9px) calc(-.5rem - 7px) 0 0; }
+  .player-seat .bot-word { display: none; }
   .bid-panel { gap: .4rem .8rem; padding: .5rem .7rem; }
   .bid-copy { align-items: center; text-align: center; }
   /* In verticale la home e' una colonna sola. */
@@ -1976,6 +1977,11 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .camp-tabs button:not(.active) .tab-t { display: none; }
   .camp-tabs { overflow: visible; }
   .back-btn span { display: none; }
+  /* Campagna e Scalata: il titolo sta su una riga e il contatore, se non ci sta, va a capo.
+     Prima usciva dallo schermo. */
+  .campaign .camp-head { flex-wrap: wrap; gap: .4rem .8rem; }
+  .campaign .camp-head h2 { white-space: nowrap; }
+  .camp-score { margin-left: auto; }
   .lobby-body { grid-template-columns: minmax(0, 1fr); }
   .ticket { --stub: 76px; }
   .stub-weekday, .stub-month { letter-spacing: .1em; }
@@ -2041,6 +2047,8 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .player-seat.self .avatar { box-shadow: 0 0 0 1.5px rgba(255, 242, 173, .35); }
   .player-seat .meta { margin-top: 0; }
   .player-seat .bid-badge { margin: -10px -11px 0 0; padding: 0 .3rem; }
+  .player-seat .bot-word { display: none; }
+  .player-seat .seat-title { letter-spacing: 0; }
 
   .hand-status { min-height: 0; margin-bottom: .15rem; }
   .turn-badge { padding: .05rem .5rem; }

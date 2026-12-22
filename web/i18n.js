@@ -556,7 +556,7 @@
     "seat.left": ["uscito · gioca un bot · {score} pt", "left · a bot is playing · {score} pts"],
     "seat.left_one": ["uscito · gioca un bot · {score} pt", "left · a bot is playing · {score} pt"],
     "seat.cards": [" · {n} carte", " · {n} cards"],
-    "bid.tricks": ["{n} prese", "{n} tricks"],
+    "bid.tricks": ["Prese fatte: {n}", "Tricks taken: {n}"],
     "center.cards": ["{n} carte", "{n} cards"],
     "center.round": ["Round {n} di {total}", "Round {n} of {total}"],
 

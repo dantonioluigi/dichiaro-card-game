@@ -1392,6 +1392,19 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   created.length = 0;
   table.broadcast();
   check(created.some((e) => String(e.innerHTML).includes('class="bid-badge covered"')), "la dichiarazione coperta del bot non si vede come tale");
+  // A PERDERE: nel gettone c'e' solo il numero («3 prese» troncava nome e carte), la frase intera
+  // resta per chi passa col mouse e per i lettori di schermo. «bot ·» sta a parte: sui telefoni si nasconde.
+  const spec = game.schedule[game.roundIndex];
+  game.schedule[game.roundIndex] = { ...spec, kind: "misere" };
+  created.length = 0;
+  table.broadcast();
+  const misere = created.map((e) => String(e.innerHTML)).filter((h) => h.includes("bid-badge"));
+  check(misere.length === 2 && misere.every((h) => /<div class="bid-badge done" title="Prese fatte: 0"><span aria-hidden="true">0<\/span><span class="sr-only">Prese fatte: 0<\/span><\/div>/.test(h)),
+        `il gettone di un round A PERDERE: ${misere[0]}`);
+  check(misere.some((h) => h.includes('<div class="meta"><span class="bot-word">bot · </span>facile')), "il livello del bot non e' separato da «bot ·»");
+  game.schedule[game.roundIndex] = spec;
+  created.length = 0;
+  table.broadcast();
   check(String(prop("bidSub", "textContent")).includes("Le dichiarazioni degli altri sono coperte"),
         `riga della dichiarazione: ${prop("bidSub", "textContent")}`);
   // Sul telefono la regola si legge sopra la mano: le due righe ci sono, il CSS sceglie.

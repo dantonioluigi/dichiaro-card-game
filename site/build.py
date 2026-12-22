@@ -73,7 +73,7 @@ SOCIAL_CARD = f"""  <link rel="canonical" href="{SITE_URL}">
   <meta property="og:image" content="{SITE_URL}anteprima.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Il tavolo di Dichiaro a partita in corso">
+  <meta property="og:image:alt" content="Dichiaro: una mano di carte e i numeri da dichiarare">
   <meta property="og:locale" content="it_IT">
   <meta name="twitter:card" content="summary_large_image">
 """

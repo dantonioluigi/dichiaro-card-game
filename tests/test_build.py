@@ -301,3 +301,16 @@ def test_suoni_e_vibrazione_viaggiano_con_sito_e_app():
     version = package["dependencies"].get("@capacitor/haptics", "")
     assert re.fullmatch(r"\d+\.\d+\.\d+", version), "versione esatta, come gli altri plugin"
     assert lock["packages"]["node_modules/@capacitor/haptics"]["version"] == version
+
+
+def test_il_sito_ha_la_D_nella_scheda_e_un_anteprima_della_misura_dichiarata():
+    dist = build()
+    html = (dist / "index.html").read_text(encoding="utf-8")
+    icon = re.search(r'<link rel="icon" href="data:image/svg\+xml,([^"]*)">', html)
+    # Un cancelletto non codificato chiude l'indirizzo: l'icona sparirebbe senza errori.
+    assert icon and "#" not in icon.group(1)
+    assert icon.group(1).count("<path") == 2  # la D e il cuore
+    png = (dist / "anteprima.png").read_bytes()
+    width, height = (int.from_bytes(png[i:i + 4], "big") for i in (16, 20))
+    assert f'og:image:width" content="{width}"' in html
+    assert f'og:image:height" content="{height}"' in html

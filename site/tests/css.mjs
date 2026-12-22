@@ -120,6 +120,14 @@ check(/\[data-mode="office"\]\s+\.deck-fan\s*\{[^}]*display\s*:\s*none/.test(css
 check(/#styleCards \.ghost\.peek:not\(:focus-visible\)\s*\{[^}]*outline\s*:\s*2px dashed/.test(css),
   "il tratteggio del mazzo guardato copre l'anello di focus da tastiera (manca :not(:focus-visible))");
 
+/* Sui telefoni: il contatore di Campagna e Scalata va a capo invece di uscire dallo schermo, e
+ * nelle targhette «bot ·» lascia il posto al numero di carte (in verticale e in orizzontale). */
+const narrow = [...css.matchAll(/@media \(max-width: 560px\) \{/g)].map((m) => body(css, m.index + m[0].length - 1)).join("\n");
+check(/\.campaign \.camp-head\s*\{[^}]*flex-wrap\s*:\s*wrap/.test(narrow) && /\.campaign \.camp-head h2\s*\{[^}]*white-space\s*:\s*nowrap/.test(narrow),
+  "in verticale il contatore della Campagna puo' uscire dallo schermo");
+const phones = [...css.matchAll(/@media [^{]+\{/g)].filter((m) => /\.player-seat \.bot-word\s*\{\s*display\s*:\s*none/.test(body(css, m.index + m[0].length - 1)));
+check(phones.length === 2, `misure in cui «bot ·» si nasconde: ${phones.length} (attese 2)`);
+
 if (failures.length) {
   console.error(`css: ${failures.length} controlli falliti su ${checks}`);
   for (const f of failures) console.error("  - " + f);

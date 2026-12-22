@@ -963,7 +963,8 @@
       // In inglese «1 pt», non «1 pts».
       const one = Math.abs(p.score) === 1;
       const who = p.is_bot
-        ? escapeHtml(t("tag.bot", { level: levelLabel(p.bot_level) }))
+        // Sui telefoni resta il livello: «bot ·» toglieva il posto al numero di carte (style.css).
+        ? escapeHtml(t("tag.bot", { level: levelLabel(p.bot_level) })).replace(/^bot · /, '<span class="bot-word">$&</span>')
         : replaced
           ? th(one ? "seat.left_one" : "seat.left", { score: num(p.score) })
           : th(one ? "seat.score_one" : "seat.score", { score: num(p.score) });
@@ -999,7 +1000,9 @@
   function renderBidBadge(g, p) {
     if (g.round.kind === "misere") {
       const cls = p.tricks > 0 ? "over" : "done";
-      return `<div class="bid-badge ${cls}">${th("bid.tricks", { n: num(p.tricks) })}</div>`;
+      // Solo il numero, come nel gettone di sempre: «3 prese» era largo e troncava nome e carte.
+      const label = escapeHtml(t("bid.tricks", { n: num(p.tricks) }));
+      return `<div class="bid-badge ${cls}" title="${label}"><span aria-hidden="true">${num(p.tricks)}</span><span class="sr-only">${label}</span></div>`;
     }
     // Dichiarazioni coperte: si vede che ha dichiarato e quante prese ha fatto, non quante ne ha dette.
     if (p.bid_hidden) {

@@ -283,3 +283,12 @@ def act(game: Game, player_index: int, rng: random.Random | None = None) -> dict
         game.play_card(player.id, card)
         return {"action": "play", "card": card.code}
     raise RuntimeError(f"il bot non puo' agire in fase {game.phase}")
+
+
+def play_anything(game: Game, player_index: int) -> None:
+    """La prima mossa che le regole permettono: per quando act() si rompe e la partita deve andare avanti."""
+    player = game.players[player_index]
+    if game.phase is Phase.BIDDING:
+        game.place_bid(player.id, game.legal_bids(player_index)[0])
+    else:
+        game.play_card(player.id, game.legal_cards(player_index)[0])

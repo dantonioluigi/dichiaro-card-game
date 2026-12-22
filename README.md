@@ -34,13 +34,13 @@ partite per conto tuo, nel repo c'è anche il server Python completo: vedi
 
 | | |
 |---|---|
-| **Partita contro i bot** | 10 o 20 round, da 2 a 7 giocatori, bot di tre livelli. Anche senza rete. |
+| **Partita contro i bot** | 10 o 20 round, da 2 a 7 giocatori, bot di quattro livelli. Anche senza rete. |
 | **Con gli amici** | Crea un tavolo e passa il codice di 4 lettere; i posti vuoti li prendono i bot. Chat rapida con frasi pronte ed emoji. |
 | **Campagna** | 30 missioni in 5 capitoli, 90 stelle, premi da sbloccare: titoli, tavoli colorati e mazzi nuovi. |
 | **La Scalata** | Otto tavoli e un duello col Maestro, tre vite e un premio da scegliere dopo ogni tavolo: talismani che cambiano il punteggio e una carta azione. Ogni salita ha il suo codice di 4 lettere. |
 | **Sfida del giorno** | Ogni giorno la stessa partita per tutti, e un distintivo al mese. |
 | **Partita speciale** | Tre carte in più nel mazzo (Jolly, Fuga, Matto) e un modificatore ogni tanto. |
-| **Statistiche e traguardi** | Partite, dichiarazioni centrate, record e 21 traguardi, contati solo sul dispositivo. |
+| **Statistiche e traguardi** | Partite, dichiarazioni centrate, record e 24 traguardi, contati solo sul dispositivo. |
 
 E poi **Personalizza** (premi, suoni, vibrazione), la [**modalità ufficio**](#modalità-ufficio)
 e il pulsante **IT | EN**.
@@ -59,8 +59,9 @@ Vince la briscola più alta, altrimenti la carta più alta del seme di uscita.
 Chi prende esce nella presa successiva.
 
 **La dichiarazione.** Prima di giocare ognuno dichiara quante prese farà,
-partendo da sinistra del mazziere, che quindi parla per ultimo. Si sceglie il
-numero e poi si conferma: dichiarare non si disfa, un tocco storto sì.
+partendo da sinistra del mazziere, che quindi parla per ultimo. Il primo mazziere
+si estrae a sorte, poi tocca a chi sta alla sua sinistra. Si sceglie il numero e
+poi si conferma: dichiarare non si disfa, un tocco storto sì.
 
 **Il mazziere non può pareggiare il conto:** la somma delle dichiarazioni non
 può fare esattamente il numero di prese in palio. In cinque, in un round da 5
@@ -138,7 +139,9 @@ suo nome nel diario o «⋯» in lobby) si apre un riquadro per **nascondere i s
 messaggi**, solo per te, o **segnalarlo**: l'app prepara un'email per chi sviluppa il
 gioco, con nome, tavolo e ultimi messaggi. Chi ha creato il tavolo può anche
 **escluderlo**: riceve il motivo e non rientra; a partita iniziata il suo posto passa
-a un bot con un nome da bot, e i suoi messaggi spariscono. Le regole stanno nei
+a un bot con un nome da bot, e i suoi messaggi spariscono. Escludere qualcuno **blocca
+gli ingressi** (col codice rientra solo chi ha già un posto), e si possono bloccare e
+sbloccare dalla lobby quando si vuole. Le regole stanno nei
 [Termini](site/termini.html), che si accettano creando o entrando in un tavolo.
 
 **Chi arriva tardi.** Per iniziare servono almeno due giocatori, quindi spesso si
@@ -147,7 +150,18 @@ di un bot**, con le sue carte e il suo punteggio.
 
 **Chi esce.** Se qualcuno chiude l'app o perde la connessione, **al suo posto
 gioca un bot** e la partita va avanti. Se rientra prima che qualcun altro si sieda
-lì, il posto torna suo; altrimenti è libero per chi arriva.
+lì, il posto torna suo; altrimenti è libero per chi arriva. Se è caduta solo la rete
+il gioco riprova a rientrare da sé per due minuti, e riaprendo l'app si torna al
+tavolo di prima (per tre ore). *Esci* invece lascia il posto, e prima lo chiede.
+
+**Chi non gioca.** Dopo 90 secondi di attesa gioca un bot anche al posto di chi è
+collegato ma non fa la sua mossa, e ai turni dopo di 10, finché non torna a giocare.
+Non succede a chi è da solo contro i bot.
+
+**Se qualcosa si rompe.** Un bot che va in errore gioca la prima mossa valida, così la
+partita non si ferma. Gli ultimi tre errori restano sul dispositivo: in *Regole*,
+«Qualcosa non va?» prepara un'email con versione, schermo ed errori, e parte solo se
+la manda chi gioca.
 
 ---
 
@@ -200,8 +214,11 @@ a un tavolo appena giocato, una volta). Il duello si vince battendo il Maestro, 
 con 40 punti di vantaggio; perso, costa una vita e si rigioca con un'altra mano.
 
 Ogni salita ha un **codice** di 4 lettere che decide mani e premi: lo stesso codice è la
-stessa salita. Lasciare un tavolo a metà (o chiudere l'app) lo fa contare come mancato.
-La salita si salva sul dispositivo (`trans.climb`) a ogni passo.
+stessa salita. Si legge sulla mappa, sul pulsante accanto a «Gioca»; toccandolo si scrive
+quello di un amico. Le salite finite si contano nelle statistiche, con i tavoli superati
+nella migliore: è il record che si legge in home. Lasciare un tavolo a metà lo fa contare
+come mancato; chiudere l'app no (vedi [La partita in corso](#la-partita-in-corso)). La
+salita si salva sul dispositivo (`trans.climb`) a ogni passo.
 
 Tavoli, talismani e regole stanno in `site/js/climb.js`, un modulo puro; `site/tests/climb.mjs`
 li prova (ogni bonus su partite costruite a mano, vite, duello, salvataggio, ogni tavolo
@@ -254,17 +271,32 @@ i punti; alla fine i tre round speciali. Si rifà quando si vuole da «Regole»,
 nelle statistiche. È il tavolo di sempre con le carte distribuite a mano e i bot che
 seguono un copione (`site/js/tutorial.js`).
 
+### La partita in corso
+
+Le partite contro i bot, le missioni, la sfida del giorno e i tavoli della Scalata si
+salvano a ogni mossa (`trans.saved`): se il telefono chiude l'app, o ricarichi la pagina,
+riaprendo ti ritrovi alla stessa mano, e nei round dopo escono le stesse carte. «Esci»
+invece la lascia davvero. Si salva una copia del tavolo (`saveTable` e `resumeTable` in
+`site/js/room.js`); quella di una versione del gioco fatta in un altro modo non si riapre,
+e si butta. I tavoli con gli altri vivono sul dispositivo di chi li ha creati: quelli non
+si salvano.
+
 ### Statistiche e traguardi
 
 Dalla home, sotto il tuo nome: partite giocate e vinte per modalità, dichiarazioni
 centrate, la serie migliore, zeri centrati, round A PERDERE puliti, miglior punteggio,
-partite perfette, stelle della campagna e sfide riuscite. Poi **21 traguardi**, dalla
-prima vittoria allo zero al buio, al capitolo a tre stelle; nessuno chiede di giocare
-tutti i giorni. Quando ne prendi uno, al tavolo compare un avviso.
+partite perfette, stelle della campagna, sfide riuscite e la Scalata migliore. Poi **24
+traguardi**, dalla prima vittoria allo zero al buio, al capitolo a tre stelle; nessuno
+chiede di giocare tutti i giorni. Quando ne prendi uno, al tavolo compare un avviso.
 
 Si conta da quello che il dispositivo vede, a fine round e a fine partita, anche
 online, e ogni partita una volta sola, anche se ricarichi o rientri. Tutto resta in
 `localStorage` (`trans.stats`), niente rete. Il codice è in `site/js/stats.js`.
+
+Per cambiare telefono, «Copia i progressi» mette nome, statistiche, campagna, sfide, Scalata e
+stili in un testo, e «Incolla i progressi» li riprende sull'altro al posto dei suoi. Non ci sono
+l'identificativo né il codice segreto di chi gioca (`BACKUP_KEYS` in `web/app.js`). È un testo e
+non un file perché la WebView di Android non scarica file.
 
 ---
 
@@ -354,7 +386,8 @@ caricamento). Non committarlo.
   è un permesso normale, Android non chiede niente. Sul sito si usa
   `navigator.vibrate`, dove c'è.
 - **Niente backup.** Sul telefono restano nome, id e segreto di rientro; il
-  segreto vale per un solo dispositivo e non deve finire in un backup.
+  segreto vale per un solo dispositivo e non deve finire in un backup. I progressi si
+  spostano a mano, da *Statistiche*.
 - **Avvisa degli aggiornamenti.** All'avvio, dalla home, l'app chiede a Google Play
   se c'è una versione più nuova e, se c'è, mostra «C'è un aggiornamento da fare»:
   *Aggiorna* apre la schermata di Play, che scarica, installa e riavvia l'app.
@@ -578,7 +611,7 @@ prima di sceglierne uno controlla le condizioni del momento.
 
 ## I bot
 
-Tre livelli, si scelgono uno per uno quando si aggiungono al tavolo. Ogni livello
+Quattro livelli, si scelgono uno per uno quando si aggiungono al tavolo. Ogni livello
 ha i suoi personaggi del circolo, con lo stesso nome in italiano e in inglese:
 
 | Livello | Chi sono | Come dichiara | Come gioca |
@@ -586,9 +619,15 @@ ha i suoi personaggi del circolo, con lo stesso nome in italiano e in inglese:
 | `facile` | Nonna Pina, Zio Tonino, Zia Rosetta… | tira a indovinare intorno alla quota equa | carta legale a caso |
 | `normale` | Il Ragioniere, La Professoressa, Il Conte… | stima le prese con playout Monte Carlo sulle mani possibili | prende con la carta più economica che basta, altrimenti scarica |
 | `esperto` | La Sfinge, Il Maestro, Donna Clelia… | più simulazioni | tiene il conto delle carte già uscite e sa quando una carta è imbattibile |
+| `asso` | La Volpe, L'Oracolo, Il Cardinale… | prova ogni dichiarazione su cento mani possibili, giocate fino in fondo | prova ogni carta allo stesso modo e gioca quella che in media rende di più |
 
 Cambiando il livello di un bot cambia anche il nome; i nomi stanno in `BOT_NAMES`,
 uguali in `site/js/room.js` e `server/room.py`.
+
+L'asso (`site/js/asso.js`) c'è solo dove il tavolo vive nella pagina: col server
+Python il suo pulsante non compare. Missioni, sfida del giorno e Scalata non lo usano: sono
+tarate sugli altri tre. Sa solo quello che sa una persona seduta al suo posto, e un test
+controlla che le carte coperte non cambino mai le sue scelte.
 
 Per vedere quanto valgono davvero:
 
@@ -607,7 +646,9 @@ facile-3              10         39.5             33.7%
 ```
 
 `facile` sta trenta punti sotto agli altri, mentre fra `normale` ed `esperto` il
-divario resta piccolo: su dieci round il caso delle carte pesa ancora parecchio.
+divario resta piccolo: con mani così corte contare le carte aiuta poco. L'`asso`
+invece contro tre esperti vince il 45% delle partite (la parte di ciascuno sarebbe il
+25%), contro due il 54%, contro cinque il 33%.
 
 Quel 56% va letto ricordando che il mazziere non può pareggiare il conto: **almeno
 un giocatore per round sbaglia sempre**, quindi in quattro il tetto teorico è 75%.
@@ -660,7 +701,7 @@ trans/              motore puro in Python, senza rete e senza UI
   cards.py          mazzo, valori, chi vince la presa
   rules.py          calendario dei round e punteggio
   engine.py         macchina a stati della partita
-  bots.py           i tre livelli di bot
+  bots.py           i tre livelli di bot (il quarto, l'asso, è solo in site/js)
   simulate.py       auto-partite per tarare i bot
 server/             FastAPI: pagina + WebSocket
   room.py           tavoli, lobby, riconnessioni, turni dei bot
@@ -762,6 +803,8 @@ node site/tests/specials.mjs         # Partita speciale: carte, modificatori, bo
 node site/tests/daily.mjs            # sfida del giorno: uguale per tutti, tarata, distintivi
 node site/tests/feel.mjs             # suoni e vibrazione, muti in ufficio e a interruttore spento
 node site/tests/stats.mjs            # statistiche e traguardi, ogni partita contata una volta
+node site/tests/asso.mjs             # il quarto livello dei bot: legale, non sbircia, batte gli esperti
+node site/tests/resume.mjs           # la partita salvata: fermata a meta' e ripresa, finisce uguale
 python site/tests/make_messages.py   # se cambi una frase nel codice: rigenera messages.json
 ```
 

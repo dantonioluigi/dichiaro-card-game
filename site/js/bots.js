@@ -2,7 +2,8 @@
  *
  * Stessi tre livelli e stesse euristiche della versione Python: la
  * dichiarazione si stima con playout Monte Carlo sulle mani possibili, il
- * gioco decide se conviene prendere e con quale carta.
+ * gioco decide se conviene prendere e con quale carta. Il quarto livello,
+ * l'asso, c'e' solo qui: sta in asso.js.
  *
  * In piu' del Python sanno giocare la Partita speciale: le carte che restano
  * da vedere vengono dal mazzo della partita (game.deck), le speciali si
@@ -10,6 +11,7 @@
  * come Fuga quando non la vuole.
  */
 
+import { aceMove } from "./asso.js";
 import {
   Phase,
   RoundKind,
@@ -25,7 +27,7 @@ import {
   trickKey,
 } from "./engine.js";
 
-export const LEVELS = ["facile", "normale", "esperto"];
+export const LEVELS = ["facile", "normale", "esperto", "asso"];
 
 /** Le mani immaginate per stimare le prese, per livello (la sfida del giorno le rifa' uguali). */
 export const SAMPLES = { facile: 0, normale: 40, esperto: 140 };
@@ -71,50 +73,88 @@ function maxBy(items, score) {
 
 /* ------------------------------------------------------------ dichiarazione */
 
+/* Nelle mani immaginate le carte sono numeri, seme * 16 + valore: e' il conto piu' lungo
+ * che fa il telefono (la sfida del giorno), e coi codici di testo costava oltre dieci volte tanto. */
+const SUITS = "HDCS";
+const TAKES = 100;  // il Jolly, e il Matto: chi lo ha puo' sempre prendere
+const DODGES = 101; // la Fuga
+
+function asNumber(card) {
+  if (isSpecial(card)) return specialOf(card) === Special.FUGA ? DODGES : TAKES;
+  return SUITS.indexOf(suitOf(card)) * 16 + rankOf(card);
+}
+
 /**
  * Gioca una mano intera con una politica rozza ma uguale per tutti: si prende
  * la presa se costa poco, altrimenti si scarta la carta piu' bassa. Serve solo
  * a stimare quanto vale una mano, non a giocare bene.
+ *
+ * `hands` ha le mani in fila, `each` carte a testa; apre il primo giocatore, e il
+ * risultato sono le sue prese. A ogni carta giocata quelle dopo scalano di un posto:
+ * a parita' di forza vince la prima della mano, quindi l'ordine conta.
  */
-function greedyPlayout(hands, leader, trump) {
-  const n = hands.length;
-  const tricks = new Array(n).fill(0);
-  const remaining = hands.map((h) => [...h]);
-
-  while (remaining[leader].length) {
-    const trick = [];
-    for (let step = 0; step < n; step++) {
-      const p = (leader + step) % n;
-      const hand = remaining[p];
-      const lead = leadOf(trick);
-      const legal = legalFrom(hand, lead);
-      const winners = legal.filter((c) => currentlyWins(c, trick, trump));
-      const card = minBy(winners.length ? winners : legal, (c) => strength(c, lead, trump));
-      hand.splice(hand.indexOf(card), 1);
-      trick.push({ player: p, card });
+function greedyPlayout(hands, nPlayers, each, trump) {
+  let leader = 0;
+  let taken = 0;
+  for (let left = each; left > 0; left--) {
+    let lead = -1; // il seme da seguire: ancora nessuno, o solo speciali
+    let winner = -1;
+    let top = 0;
+    for (let step = 0; step < nPlayers; step++) {
+      const p = (leader + step) % nPlayers;
+      const from = p * each;
+      const to = from + left;
+      let follow = false;
+      if (lead >= 0) {
+        for (let i = from; i < to && !follow; i++) follow = hands[i] < TAKES && hands[i] >> 4 === lead;
+      }
+      // La carta piu' bassa fra quelle che prendono; se nessuna prende, la piu' bassa.
+      let pick = -1;
+      let key = 0;
+      let wins = false;
+      for (let i = from; i < to; i++) {
+        const card = hands[i];
+        const suit = card >> 4;
+        if (follow && card < TAKES && suit !== lead) continue;
+        // Come trickKey: briscola, seme di uscita, altro.
+        const force = card === TAKES ? 1000 : card === DODGES ? -1
+          : (suit === trump ? 200 : lead < 0 || suit === lead ? 100 : 0) + (card & 15);
+        const beats = winner < 0 || force > top;
+        if (pick < 0 || (beats === wins ? force < key : beats)) {
+          pick = i;
+          key = force;
+          wins = beats;
+        }
+      }
+      if (lead < 0 && hands[pick] < TAKES) lead = hands[pick] >> 4;
+      if (wins) {
+        winner = p;
+        top = key;
+      }
+      for (let i = pick; i < to - 1; i++) hands[i] = hands[i + 1];
     }
-    leader = bestInTrick(trick, trump).player;
-    tricks[leader] += 1;
+    leader = winner;
+    if (winner === 0) taken += 1;
   }
-  return tricks;
+  return taken;
 }
 
 /** Prese medie che questa mano porta a casa, via Monte Carlo. */
 export function estimateTricks(hand, nPlayers, trump, unseen, samples, random = Math.random) {
-  if (!hand.length || samples <= 0) return hand.length / Math.max(nPlayers, 1);
-  const cardsEach = hand.length;
-  if (unseen.length < cardsEach * (nPlayers - 1)) return hand.length / Math.max(nPlayers, 1);
+  const each = hand.length;
+  const dealt = each * (nPlayers - 1);
+  if (!each || samples <= 0 || unseen.length < dealt) return each / Math.max(nPlayers, 1);
 
-  // Nei playout il Matto conta come Jolly: chi lo ha puo' sempre prendere.
-  const mine = hand.map((c) => asPlayed(c, true));
+  const mine = hand.map(asNumber);
+  const rest = unseen.map(asNumber);
+  const trumpSuit = trump ? SUITS.indexOf(trump) : -1;
+  const hands = new Uint8Array(each * nPlayers);
   let total = 0;
   for (let s = 0; s < samples; s++) {
-    const pool = shuffle(unseen, random).map((c) => asPlayed(c, true));
-    const hands = [mine];
-    for (let i = 0; i < nPlayers - 1; i++) {
-      hands.push(pool.slice(i * cardsEach, (i + 1) * cardsEach));
-    }
-    total += greedyPlayout(hands, 0, trump)[0];
+    const pool = shuffle(rest, random);
+    for (let i = 0; i < each; i++) hands[i] = mine[i];
+    for (let i = 0; i < dealt; i++) hands[each + i] = pool[i];
+    total += greedyPlayout(hands, nPlayers, each, trumpSuit);
   }
   return total / samples;
 }
@@ -135,6 +175,7 @@ export function chooseBid(game, playerIndex, random = Math.random) {
   const player = game.players[playerIndex];
   const spec = game.spec;
   const level = LEVELS.includes(player.botLevel) ? player.botLevel : "normale";
+  if (level === "asso") return aceMove(game, playerIndex, random).bid;
 
   if (spec.blindBidding) {
     // Al buio non si vede niente: quota equa, con un filo di varianza.
@@ -243,6 +284,7 @@ export function chooseMove(game, playerIndex, random = Math.random) {
   const player = game.players[playerIndex];
   const level = LEVELS.includes(player.botLevel) ? player.botLevel : "normale";
   if (legal.length === 1 && specialOf(legal[0]) !== Special.MATTO) return { card: legal[0], as: null };
+  if (level === "asso") return aceMove(game, playerIndex, random);
   if (level === "facile") {
     const card = legal[Math.floor(random() * legal.length)];
     if (specialOf(card) !== Special.MATTO) return { card, as: null };
@@ -305,4 +347,15 @@ export function act(game, playerIndex, random = Math.random) {
     return as ? { action: "play", card, as } : { action: "play", card };
   }
   throw new Error(`il bot non puo' agire in fase ${game.phase}`);
+}
+
+/** La prima mossa che le regole permettono: per quando act() si rompe e la partita deve andare avanti. */
+export function playAnything(game, playerIndex) {
+  const { id } = game.players[playerIndex];
+  if (game.phase === Phase.BIDDING) {
+    game.placeBid(id, game.legalBids(playerIndex)[0]);
+    return;
+  }
+  const card = game.legalCards(playerIndex)[0];
+  game.playCard(id, card, specialOf(card) === Special.MATTO ? Special.FUGA : null);
 }

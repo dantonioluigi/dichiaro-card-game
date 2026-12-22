@@ -22,11 +22,12 @@ export function hashSeed(text) {
  * stato, veloce, e abbastanza buono per mescolare un mazzo di carte.
  */
 export function seededRandom(seed) {
-  let a = seed >>> 0;
-  return function random() {
-    a = (a + 0x6d2b79f5) | 0;
+  function random() {
+    const a = (random.state = (random.state + 0x6d2b79f5) | 0);
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  }
+  random.state = seed >>> 0; // si salva con la partita: riprendendola escono le stesse carte (room.js)
+  return random;
 }

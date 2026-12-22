@@ -110,6 +110,12 @@ jobs:
       - name: statistiche e traguardi, ogni partita contata una volta sola
         run: node site/tests/stats.mjs
 
+      - name: l'asso gioca solo mosse legali, non sbircia e batte gli esperti
+        run: node site/tests/asso.mjs
+
+      - name: una partita contro i bot chiusa a meta' si riapre identica e finisce uguale
+        run: node site/tests/resume.mjs
+
       - name: la mano guidata segue il copione, aspetta «Avanti» e finisce coi punti che spiega
         run: node site/tests/tutorial.mjs
 

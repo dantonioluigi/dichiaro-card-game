@@ -227,6 +227,8 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                         expelled = room.remove_seat(player_id, _text(msg, "player_id"))
                     elif kind == "set_mode":
                         room.set_mode(player_id, _text(msg, "mode", "fast"))
+                    elif kind == "set_locked":
+                        room.set_locked(player_id, msg.get("on") is True)
                     elif kind == "start":
                         room.start(player_id)
                     elif kind == "bid":
@@ -263,7 +265,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     finally:
         release(ip)
         if room is not None and player_id is not None:
-            room.leave(player_id)
+            room.leave(player_id, ws)
             try:
                 await room.broadcast()
             except Exception:

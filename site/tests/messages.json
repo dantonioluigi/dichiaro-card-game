@@ -41,6 +41,13 @@
   ]
  },
  {
+  "text": "Anna non risponde: gioca un bot finche' non torna.",
+  "src": [
+   "server/room.py",
+   "site/js/room.js"
+  ]
+ },
+ {
   "text": "Anna prende il posto di Anna.",
   "src": [
    "server/room.py",
@@ -105,6 +112,13 @@
   "text": "carta non giocabile",
   "src": [
    "trans/engine.py"
+  ]
+ },
+ {
+  "text": "chi ha creato il tavolo ha bloccato gli ingressi",
+  "src": [
+   "server/room.py",
+   "site/js/room.js"
   ]
  },
  {

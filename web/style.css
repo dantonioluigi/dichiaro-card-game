@@ -308,6 +308,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   background: none; border: none; padding: 0;
   color: var(--gold); text-decoration: underline; font-size: inherit;
 }
+#btnProblem { padding: .55rem 0; } /* sta sopra «Chiudi»: un dito deve distinguerli */
 
 /* Una scelta grande con icona: "Partita contro i bot". */
 .tile {
@@ -468,9 +469,10 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .panel.wide { width: min(640px, 94vw); margin: auto; }
 .lobby { display: flex; align-items: center; justify-content: center; padding: 1.5rem 1rem; overflow-y: auto; }
 .lobby h2 { font-size: var(--fs-chapter); display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.lobby-head { display: flex; align-items: center; justify-content: space-between; gap: 0 .6rem; flex-wrap: wrap; }
 .lobby .lobby-panel { width: min(820px, 94vw); margin: clamp(0px, 6vh, 3rem) auto auto; }
 .lobby-body {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
   gap: 1rem 1.4rem; align-items: start; margin-top: 1rem;
 }
 
@@ -1954,6 +1956,9 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .topbar-actions .ghost { min-height: 34px; padding: .35rem .55rem; font-size: var(--fs-label); white-space: nowrap; }
   .topbar-info { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }
   .hand .card + .card { margin-left: calc(var(--cw) * -.2); }
+  /* Mentre dichiari servono le dichiarazioni degli altri, sul panno: punti e diario tornano
+     subito dopo. Tutti insieme, su un telefono basso il panno restava alto 18 px. */
+  .game:has(#bidPanel:not([hidden])) .sidebar { display: none; }
   /* Sei missioni e il premio in poco spazio: le due file si allontanano, se no i
      titoli di sopra finiscono sotto i medaglioni di sotto; e la prima e l'ultima
      si staccano dai bordi, se no i nomi lunghi escono dallo schermo. */
@@ -2050,6 +2055,10 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .bid-grid { flex-wrap: nowrap; gap: .25rem; }
   .bid-grid button { width: 2rem; height: 2rem; box-shadow: 0 2px 0 #b3a681; }
   .bid-confirm { padding-left: .5rem; margin-left: 0; gap: .3rem; flex-wrap: nowrap; }
+  /* Scelto il numero, la domanda lascia il posto alla conferma: insieme non ci stanno,
+     uscivano dallo schermo o andavano a capo schiacciando il panno. */
+  #bidPanel:has(#bidConfirm:not([hidden])) .bid-copy { display: none; }
+  .bid-chosen { white-space: nowrap; }
   .primary.compact, .ghost.compact { min-height: 30px; padding: .3rem .6rem; }
   .primary.compact { margin-bottom: 3px; box-shadow: inset 0 1px 0 rgba(255, 250, 220, .75), 0 3px 0 var(--gold-deep); }
 
@@ -2249,6 +2258,12 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   /* Nelle finestre e nella lobby c'e' posto: i pulsanti sono alti 44 anche qui. */
   .dialog .primary, .dialog .ghost:not(.icon-btn), .lobby .primary, .lobby .ghost { min-height: var(--tap); }
   #btnCloseBadges { margin-top: .3rem; padding: .3rem .8rem; }
+}
+
+/* Sui piu' stretti non ci sta nemmeno la frase, che con lo zero e' «Dichiari nessuna presa?»: il
+   numero scelto si vede gia', d'oro fra gli altri, e la frase resta per chi la ascolta. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 800px) {
+  .bid-chosen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 /* Sotto i 360 px d'altezza (640x320) le righe da 32 farebbero scorrere il mese:
@@ -2621,8 +2636,8 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   background: linear-gradient(160deg, var(--ivory), var(--card-face)); color: var(--on-gold); border-color: rgba(0, 0, 0, .25);
   box-shadow: var(--shadow-1);
 }
-.climb-go { display: flex; justify-content: center; margin-top: .9rem; }
-.climb-go .primary { width: auto; min-width: 16rem; padding-left: 2.2rem; padding-right: 2.2rem; }
+.climb-go { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-top: 1.9rem; }
+.climb-go .primary { width: auto; margin-top: 0; min-width: 16rem; padding-left: 2.2rem; padding-right: 2.2rem; }
 
 /* --- scheda del tavolo: i talismani in gioco --- */
 .mission-tal { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: 0 0 .4rem; padding: 0; list-style: none; font-size: var(--fs-small); color: var(--ink-soft); }
@@ -2739,6 +2754,17 @@ button.chip.goal.static::after { display: none; }
 .mini-slot.action .tile-icon { background: linear-gradient(160deg, var(--ivory), var(--card-face)); color: var(--on-gold); border-color: rgba(0, 0, 0, .25); }
 .mini-sep { width: 1px; height: 20px; margin: 0 .15rem; background: var(--panel-line-hi); }
 
+/* --- telefono in verticale: nove tavoli, cinque talismani e due pulsanti in 360 px --- */
+@media (max-width: 480px) {
+  .climb .m-title, .climb .m-unit { display: none; }
+  .climb .camp-path { height: 170px; }
+  .climb-kit { gap: .4rem; }
+  .kit-box { padding: .55rem .5rem .6rem; }
+  .slot { flex: 1; min-width: 0; }
+  .slot .tile-icon { width: 100%; max-width: 46px; height: auto; aspect-ratio: 1; }
+  .climb-go .primary { min-width: 0; }
+}
+
 /* --- telefono in orizzontale: tutto in 320 px --- */
 @media (orientation: landscape) and (max-height: 520px) {
   .climb-hud #chipRoom { display: none; }
@@ -2749,7 +2775,7 @@ button.chip.goal.static::after { display: none; }
   .kit-mini .tile-icon { width: 30px; height: 30px; border-radius: 9px; }
   .kit-mini .tile-icon svg { width: 17px; height: 17px; }
   .climb .climb-kit { display: none; }
-  .climb .camp-chapter-head .eyebrow, .climb .camp-chapter-head h3 { display: none; }
+  .climb .camp-chapter-head h3 { display: none; }
   .climb .camp-chapter-head .hint { margin-top: .1rem; }
   .climb .camp-path { height: 140px; }
   .climb .camp-mission { width: 74px; margin-left: -37px; }
@@ -2763,7 +2789,7 @@ button.chip.goal.static::after { display: none; }
   .slot { width: 56px; gap: .1rem; }
   .slot .tile-icon { width: 32px; height: 32px; }
   .slot .tile-icon svg { width: 18px; height: 18px; }
-  .climb-go { margin-top: .1rem; }
+  .climb-go { margin-top: .4rem; }
   .climb-go .primary { min-height: 40px; }
   .gauge-num { font-size: 2.4rem; }
   .gauge-box { padding: .5rem; gap: .2rem; }

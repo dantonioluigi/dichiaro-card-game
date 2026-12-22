@@ -135,8 +135,11 @@ EXTRA_CSS = """
    telefono in orizzontale, che nasconde le altre note. */
 .tagline.small.links { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; justify-content: flex-start; }
 .tagline.small.links a, .tagline.small.links .linklike { color: inherit; font-size: inherit; }
-/* Bersagli da toccare con un dito: alti 44 px, ma la riga resta quella del testo. */
-.tagline.small.links a, .tagline.small.links .linklike { padding: 14px 0; margin: -14px 0; }
+/* Bersagli da toccare con un dito: piu' alti del testo, ma la riga resta quella. Le due
+   righe sono vicine e ognuna si allarga solo dalla parte libera: sovrapponendosi, un
+   tocco su «Termini» apriva «Licenze». */
+.tagline.small.links a, .tagline.small.links .linklike { padding: 3px 0 14px; margin: -3px 0 -14px; }
+.tagline.small.links.accept a { padding: 22px 0 3px; margin: -22px 0 -3px; }
 [data-mode="office"] .tagline.small.links { display: none; }
 @media (orientation: landscape) and (max-height: 520px) {
   .tagline.small.links { margin-top: 0; }

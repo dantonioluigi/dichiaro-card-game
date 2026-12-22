@@ -12,6 +12,8 @@
   const DEAL_MS = 1100;         // la distribuzione di una mano, ultima carta compresa
   const REVEAL_MS = 750;        // al buio: le carte che si girano
   const RECONNECT_MAX = 8000;
+  const LAST_ROOM_MS = 3 * 60 * 60 * 1000; // dopo tre ore il tavolo di prima non c'e' piu'
+  const DOUBLE_TAP_MS = 400;    // due tocchi piu' vicini di cosi' sono un gesto solo
 
   const $ = (id) => document.getElementById(id);
 
@@ -20,7 +22,7 @@
   const { t, th } = I18N;
   const tr = I18N.engine;
   const levelLabel = (level) =>
-    ["facile", "normale", "esperto"].includes(level) ? t("level." + level) : String(level);
+    ["facile", "normale", "esperto", "asso"].includes(level) ? t("level." + level) : String(level);
 
   const store = {
     get(key, fallback = "") {
@@ -30,6 +32,21 @@
       try { localStorage.setItem("trans." + key, value); } catch { /* modalita' privata */ }
     },
   };
+
+  /* Gli errori restano qui, gli ultimi tre: partono solo se chi gioca li manda (writeProblem). */
+  const ERRORS_KEPT = 3;
+  const readErrors = () => {
+    try { return JSON.parse(store.get("errors", "[]")); } catch { return []; }
+  };
+  function noteError(err) {
+    const text = `${err}\n${(err && err.stack) || ""}`.slice(0, 400);
+    const kept = readErrors().filter((e) => e.text !== text); // lo stesso errore a raffica conta uno
+    store.set("errors", JSON.stringify([...kept, { at: new Date().toISOString(), text }].slice(-ERRORS_KEPT)));
+  }
+  window.addEventListener("error", (e) => noteError(e.error || e.message));
+  window.addEventListener("unhandledrejection", (e) => noteError(e.reason));
+  // La versione dei file la scrive la build nell'indirizzo: app.js?v=...
+  const BUILD = (/[?&]v=(\w+)/.exec((document.currentScript || {}).src) || [])[1] || "";
 
   const GAME_ICON = document.querySelector('link[rel="icon"]').href;
 
@@ -56,7 +73,9 @@
     room: "",
     wantConnection: false,
     retry: 500,
+    retryTimer: null,
     pendingBid: null,
+    bidAt: 0,          // quando si e' scelto il numero
     office: store.get("office") === "1",
     myTurn: false,
     lastEscape: 0,
@@ -68,6 +87,7 @@
     player: null,      // il giocatore del riquadro "nascondi / segnala / escludi"
     view: "home",      // senza tavolo: la home o la campagna
     run: null,         // la missione in corso: { mission, result }; alla scalata { climb: true, k, live, done }
+    backup: "",        // i progressi in un testo da copiare, pronto quando si aprono le Statistiche
     climbRun: null,    // la salita che si vede (salvata in trans.climb a ogni passo)
     climbNew: null,    // il talismano che si vuole prendere con i cinque posti pieni
     climbLeave: null,  // quello che si e' scelto di lasciare
@@ -328,7 +348,9 @@
     $("btnJoin").disabled = false;
   }
 
-  function connect(room, name) {
+  /** @param lostAt  da quando si prova a rientrare a un tavolo gia' aperto; 0 se e' un ingresso */
+  function connect(room, name, lostAt = 0) {
+    clearTimeout(app.retryTimer);
     app.offline = false;
     app.wantConnection = true;
     app.room = room || "";
@@ -341,8 +363,10 @@
       room: app.room || null,
       name: app.name,
       playerId: app.playerId || null,
+      lostAt,
 
       onOpen: () => {
+        lostAt = 0;
         app.retry = 500;
         $("connBanner").hidden = true;
         send({
@@ -365,6 +389,8 @@
         if (reason && reason.fatal) {
           app.wantConnection = false;
           app.state = null;
+          store.set("room", "");
+          $("connBanner").hidden = true;
           showScreen("home");
           clearBusy();
           const text = reason.message ? tr(reason.message) : t("conn.closed");
@@ -373,12 +399,23 @@
           return;
         }
         $("connBanner").hidden = false;
-        setTimeout(() => {
-          if (app.wantConnection) connect(app.room, app.name);
+        const since = lostAt || Date.now();
+        app.retryTimer = setTimeout(() => {
+          if (app.wantConnection) connect(app.room, app.name, since);
         }, app.retry);
         app.retry = Math.min(app.retry * 2, RECONNECT_MAX);
       },
     });
+  }
+
+  /** Il tavolo altrui che si e' lasciato senza toccare «Esci», se e' di poco fa. */
+  function lastRoom() {
+    try {
+      const [room, at] = JSON.parse(store.get("room", "[]"));
+      return typeof room === "string" && Date.now() - at < LAST_ROOM_MS ? room : "";
+    } catch {
+      return "";
+    }
   }
 
   function send(message) {
@@ -386,6 +423,17 @@
   }
 
   function handleMessage(msg) {
+    // Un errore nel disegno non deve arrivare al tavolo: li' varrebbe come un collegamento
+    // caduto, e al posto di chi gioca si siederebbe un bot.
+    try {
+      receive(msg);
+    } catch (err) {
+      noteError(err);
+      console.error(err);
+    }
+  }
+
+  function receive(msg) {
     // Una missione non e' un tavolo a cui tornare: niente id, segreto o codice salvati.
     if (msg.type === "welcome") app.cueLive = false;
     if (msg.type === "welcome" && (app.run || app.offline)) { clearBusy(); return; }
@@ -409,6 +457,8 @@
       app.playerId = msg.player_id;
       // Un host con codice vecchio non lo manda: allora non c'e' niente da presentare.
       app.secret = typeof msg.secret === "string" ? msg.secret : "";
+      // Solo un tavolo altrui: il proprio finisce con la pagina, non ci si puo' tornare.
+      if (app.room) store.set("room", JSON.stringify([app.room, Date.now()]));
       app.room = msg.room;
       app.name = msg.name;
       store.set("pid", msg.player_id);
@@ -425,7 +475,50 @@
       showHomeError(text);
       return;
     }
-    if (msg.type === "state") { app.state = msg; render(); return; }
+    if (msg.type === "state") { app.state = msg; render(); saveGame(); return; }
+  }
+
+  /* La partita di un tavolo nella pagina si salva a ogni mossa: il telefono puo' chiudere
+   * l'app quando vuole, e riaprendola si continua da li'. Prima si disegna: uno stato che
+   * non si riesce a mostrare non va ripreso. La mano guidata e i tavoli in rete no. */
+  const savedGame = () => {
+    try { return JSON.parse(store.get("saved", "null")); } catch { return null; }
+  };
+  function saveGame() {
+    if (!app.link || !app.link.save) return;
+    const table = app.link.save();
+    const { climb, daily, mission } = app.run || {};
+    store.set("saved", table ? JSON.stringify({ climb, daily: daily && daily.date, mission, table }) : "");
+  }
+
+  /** Riprende la partita salvata, se c'e' e si apre. */
+  function resumeGame() {
+    const saved = savedGame();
+    if (!saved || !window.TRANS_TRANSPORT) return false;
+    store.set("saved", ""); // se riprendendola qualcosa si rompe, la prossima volta si riparte puliti
+    try {
+      if (saved.climb) {
+        app.climbRun = activeClimb();
+        if (app.climbRun && app.climbRun.inTable) startClimbTable(saved.table);
+      } else if (saved.daily) startDaily(saved.daily, saved.table);
+      else if (saved.mission) startMission(saved.mission, saved.table);
+      else openPageTable({ local: true, resume: saved.table }, "");
+    } catch (err) {
+      noteError(err);
+      app.link = null;
+      app.run = null;
+      app.offline = false;
+    }
+    if (!app.link) return false;
+    toast(t("toast.resumed"));
+    return true;
+  }
+
+  /** Via dal tavolo: una partita lasciata con «Esci» non si riprende. */
+  function closeTable() {
+    if (app.link && app.link.save) store.set("saved", "");
+    if (app.link) app.link.close();
+    app.link = null;
   }
 
   /* ------------------------------------------------------------ render -- */
@@ -613,6 +706,7 @@
 
     document.querySelectorAll("#botControls .ghost").forEach((b) => {
       b.disabled = !state.is_host || free <= 0;
+      b.hidden = !state.bot_levels.includes(b.dataset.level); // il server Python non ha l'asso
     });
     document.querySelectorAll("#modeControls .mode").forEach((b) => {
       b.classList.toggle("active", b.dataset.mode === state.mode);
@@ -626,6 +720,10 @@
     // Offline il tavolo e' solo tuo: niente codice ne' link d'invito da passare.
     $("lobbyCode").hidden = app.offline;
     $("lobbyShare").hidden = app.offline;
+    $("lobbyOpen").hidden = !!state.locked;
+    $("lobbyLocked").hidden = !state.locked;
+    $("btnLock").hidden = !state.is_host || app.offline;
+    $("btnLock").textContent = t(state.locked ? "lobby.unlock" : "lobby.lock");
 
     const enough = state.seats.length >= state.min_players;
     $("btnStart").disabled = !state.is_host || !enough;
@@ -1391,6 +1489,7 @@
             btn.onclick = () => {
               app.pendingBid = app.pendingBid === value ? null : value;
               render();
+              app.bidAt = Date.now(); // dopo il disegno: conta da quando «Confermo» si vede
             };
           } else {
             btn.disabled = true;
@@ -1654,6 +1753,18 @@
     });
     closePlayer();
     location.href = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+
+  /** «Qualcosa non va?»: un'email con quello che serve a capire. Prima di inviarla si vede tutta. */
+  function writeProblem() {
+    const errors = readErrors().map((e) => `${e.at} ${e.text}`).join("\n\n");
+    const body = t("problem.body", {
+      build: BUILD,
+      device: navigator.userAgent,
+      screen: `${window.innerWidth}×${window.innerHeight}`,
+      errors: errors || t("problem.none"),
+    });
+    location.href = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(t("problem.subject"))}&body=${encodeURIComponent(body)}`;
   }
 
   function excludePlayer() {
@@ -2243,7 +2354,7 @@
   }
 
   /** La missione si gioca nella pagina, contro i bot: niente rete, niente codice da passare. */
-  function startMission(id) {
+  function startMission(id, resume = null) {
     if (!campaignAvailable()) return;
     $("missionOverlay").hidden = true;
     $("campResultOverlay").hidden = true;
@@ -2257,6 +2368,7 @@
     app.offline = false;
     app.link = window.TRANS_TRANSPORT.create({
       mission: id,
+      resume,
       onOpen: () => send({ type: "join", room: null, name, player_id: null, secret: null, look: visibleLook() }),
       onMessage: handleMessage,
       onClose: (reason) => {
@@ -2456,7 +2568,7 @@
   }
 
   // Quello che il gioco salva di chi ha gia' giocato: se non c'e' niente, e' la prima volta.
-  const PLAYED_KEYS = ["name", "pid", "stats", "campaign", "daily", "climb"];
+  const PLAYED_KEYS = ["name", "pid", "stats", "campaign", "daily", "climb", "saved"];
 
   /** La mano guidata (tutorial.js): tre carte a copione, poi i punti e i round speciali. */
   function startTutorial() {
@@ -2478,8 +2590,7 @@
    * sfida del giorno; con toHome (il link a fine sfida) si va alla home. */
   function leaveMission(toHome = false) {
     const day = app.run && app.run.daily ? app.run.daily.date : null;
-    if (app.link) app.link.close();
-    app.link = null;
+    closeTable();
     app.run = null;
     app.state = null;
     $("campResultOverlay").hidden = true;
@@ -2847,9 +2958,10 @@
   }
 
   /** La sfida si gioca nella pagina, come le missioni: stesse carte e stessi bot a ogni tentativo. */
-  function startDaily(date) {
+  function startDaily(date, resume = null) {
     const D = daily();
-    if (!dailyAvailable() || !D.playable(date, D.dateKey())) return false;
+    // Una partita cominciata prima di mezzanotte si finisce, anche se il mese e' chiuso.
+    if (!dailyAvailable() || (!resume && !D.playable(date, D.dateKey()))) return false;
     const spec = cachedChallenge(date);
     if (!spec) return false;
     $("campResultOverlay").hidden = true;
@@ -2864,6 +2976,7 @@
     const name = homeName() || app.name || t("camp.you");
     app.link = window.TRANS_TRANSPORT.create({
       daily: spec,
+      resume,
       onOpen: () => send({ type: "join", room: null, name, player_id: null, secret: null, look: visibleLook() }),
       onMessage: handleMessage,
       onClose: (reason) => {
@@ -2889,12 +3002,16 @@
     syncStats(true, RESULT_SETTLED_MS);
   }
 
+  /** Dove si gioca. Nell'app l'indirizzo della pagina e' https://localhost: quello da passare
+   * agli altri e' il sito pubblico, che la build dell'app incorpora. */
+  const gameUrl = () => window.TRANS_SHARE_URL || location.origin + location.pathname;
+
   /** Il risultato da condividere: col menu del telefono dove il browser lo permette, se no si copia. */
   async function shareDay(date) {
     const D = daily();
     const saved = D && loadDaily().days[date];
     if (!saved || !saved.best) return;
-    const text = D.shareText(date, saved.best, I18N.lang());
+    const text = `${D.shareText(date, saved.best, I18N.lang())}\n${gameUrl()}`;
     if (navigator.share) {
       try {
         await navigator.share({ text });
@@ -3182,8 +3299,13 @@
   }
 
   function saveClimb(run) {
+    const over = run.end && !(app.climbRun && app.climbRun.end);
     app.climbRun = run;
     store.set("climb", JSON.stringify(run));
+    if (over && loadStats()) {
+      saveStats(statsModule().addClimb(loadStats(), run));
+      syncStats(true, 900);
+    }
     return run;
   }
 
@@ -3193,11 +3315,11 @@
     return run && !run.end ? run : null;
   }
 
-  /** All'avvio: se l'app e' stata chiusa a meta' di un tavolo, il tavolo vale come mancato. */
+  /** Un tavolo cominciato e che non si puo' riprendere (si e' giocato ad altro) vale come mancato. */
   function reconcileClimb() {
     const C = climbMod();
     const run = readClimb();
-    if (!C || !run || !run.inTable || climbPlaying()) return;
+    if (!C || !run || !run.inTable || climbPlaying() || (savedGame() || {}).climb) return;
     saveClimb(C.forfeitTable(run));
     toast(t("climb.forfeit_toast"));
   }
@@ -3218,14 +3340,12 @@
     $("climbPanel").hidden = !on;
     if (!on) return;
     const run = activeClimb();
+    const { won, best } = (loadStats() || { climb: {} }).climb;
     $("climbSub").hidden = !!run;
-    $("climbNow").hidden = !run;
-    if (run) {
-      $("climbNowText").textContent = climbWhere(run, climbNext(run));
-      $("climbNowLives").innerHTML = heartsHtml(run.lives, C.LIVES);
-    } else {
-      $("climbSub").textContent = t("climb.sub_new");
-    }
+    $("climbSub").textContent = t("climb.sub_new");
+    $("climbNow").hidden = !run && !won && !best;
+    $("climbNowText").textContent = run ? climbWhere(run, climbNext(run)) : won ? t("climb.won") : t("climb.best", { n: num(best), total: num(C.DUEL) });
+    $("climbNowLives").innerHTML = run ? heartsHtml(run.lives, C.LIVES) : "";
     $("climbCta").textContent = t(run ? "camp.continue" : "camp.play");
   }
 
@@ -3234,6 +3354,8 @@
   function openClimb() {
     const C = climbMod();
     if (!climbAvailable()) return;
+    if ((savedGame() || {}).climb && resumeGame()) return;
+    reconcileClimb();
     app.climbRun = activeClimb() || C.newRun();
     showClimb();
   }
@@ -3273,7 +3395,7 @@
 
     $("climbSummary").innerHTML = `${escapeHtml(climbWhere(run, next))} · ${heartsHtml(run.lives, C.LIVES)}`;
     $("climbBar").style.width = Math.round((100 * C.tablesCleared(run)) / C.DUEL) + "%";
-    $("climbCode").textContent = t("climb.code", { code: run.code });
+    $("btnClimbCode").textContent = t("climb.code", { code: run.code });
     $("climbZone").textContent = duel ? L(def.title) : `${t("climb.table_n", { n: num(next + 1) })} · ${L(def.zone)}`;
     $("climbHint").textContent = duel ? t("climb.hint_duel", { edge: num(C.DUEL_EDGE) }) : t("climb.hint", { need: num(def.need) });
 
@@ -3430,7 +3552,7 @@
   /* --- il tavolo --- */
 
   /** Si gioca nella pagina, contro i bot, come una missione. Da qui uscire senza finire costa il tavolo. */
-  function startClimbTable() {
+  function startClimbTable(resume = null) {
     const C = climbMod();
     let run = app.climbRun;
     if (!C || !run || run.phase !== "map" || run.end || !climbAvailable()) return;
@@ -3445,6 +3567,7 @@
     const name = homeName() || app.name || t("camp.you");
     app.link = window.TRANS_TRANSPORT.create({
       climb: run,
+      resume,
       onOpen: () => send({ type: "join", room: null, name, player_id: null, secret: null, look: visibleLook() }),
       onMessage: handleMessage,
       onClose: (reason) => {
@@ -3634,8 +3757,7 @@
   /** Si torna alla mappa. Con `forfeit` il tavolo lasciato a meta' vale come mancato. */
   function leaveClimbTable(forfeit) {
     const C = climbMod();
-    if (app.link) app.link.close();
-    app.link = null;
+    closeTable();
     app.run = null;
     app.state = null;
     document.documentElement.classList.remove("climb-hud");
@@ -3809,13 +3931,25 @@
     $("climbEndOverlay").hidden = false;
   }
 
-  /** Una salita nuova: lo stesso codice (stesse mani e stessi premi) o uno a caso. */
-  function newClimb(sameCode) {
-    const C = climbMod();
-    const old = app.climbRun;
-    app.climbRun = sameCode && old ? C.newRun(old.code) : C.newRun();
+  /** Una salita nuova: con un codice (stesse mani e stessi premi) o una a caso. */
+  function newClimb(code) {
+    saveClimb(climbMod().newRun(code));
     closeClimbOverlays();
     renderClimb();
+  }
+
+  /** Il codice della salita: si legge, o si scrive quello di un amico. A meta' salita si lascia quella di adesso. */
+  function askClimbCode() {
+    const run = app.climbRun;
+    const started = run.log.length > 0;
+    const code = (prompt(t("climb.code_ask", { code: run.code }) + (started ? " " + t("climb.code_ends") : ""), "") || "").trim().toUpperCase();
+    if (!code) return;
+    if (!/^[A-Z0-9]{4}$/.test(code)) {
+      toast(t("climb.code_bad"));
+      return;
+    }
+    if (started) saveClimb(climbMod().abandon(run));
+    newClimb(code);
   }
 
   /* --- la scheda di un talismano --- */
@@ -3937,6 +4071,12 @@
     app.statsTab = tab;
     $("statsOverlay").hidden = false;
     fillStats();
+    // Il testo si prepara adesso: Safari lascia copiare solo dentro il tocco, senza attese.
+    $("btnBackupCopy").disabled = true;
+    backupText().then((text) => {
+      app.backup = text;
+      $("btnBackupCopy").disabled = false;
+    }, () => { /* un browser senza CompressionStream: il pulsante resta spento */ });
   }
 
   function closeStats() {
@@ -3985,6 +4125,7 @@
     ];
     if (C && ctx.campaign) solo.push(statTile(num(C.totalStars(ctx.campaign)), t("stats.stars"), t("stats.of", { n: num(C.STAR_TOTAL) })));
     if (ctx.daily) solo.push(statTile(num(Object.values(ctx.daily.days).filter((d) => d.done).length), t("stats.daily")));
+    if (climbMod()) solo.push(statTile(`${num(sum.climb.best)}/${num(climbMod().DUEL)}`, t("stats.climb"), t("stats.climb_n", { played: num(sum.climb.played), won: num(sum.climb.won) })));
     $("statsRecords").innerHTML = solo.join("");
 
     const list = S.progress(stats, ctx);
@@ -4006,6 +4147,56 @@
     }).join("");
   }
 
+  /* --- i progressi su un altro dispositivo: un testo da copiare e incollare (nella WebView non si scaricano file) --- */
+
+  // Niente pid e secret: due dispositivi con la stessa identita' si ruberebbero il posto al tavolo.
+  const BACKUP_KEYS = ["name", "stats", "campaign", "daily", "climb", "look", "special"];
+
+  const through = async (data, stream) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer());
+
+  /** JSON compresso (un anno di sfide non starebbe in un messaggio di WhatsApp) e in base64, con un inizio e una fine. */
+  async function backupText() {
+    const data = Object.fromEntries(BACKUP_KEYS.map((key) => [key, store.get(key)]));
+    data.stats = JSON.stringify({ ...loadStats(), open: null }); // la partita aperta ha i pid del tavolo
+    const bytes = await through(JSON.stringify(data), new CompressionStream("gzip"));
+    return `DICHIARO:${btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""))}:`;
+  }
+
+  /** I progressi dentro un testo incollato, anche con altro intorno o andato a capo; null se non ci sono tutti. */
+  async function readBackup(text) {
+    try {
+      const bytes = Uint8Array.from(atob(/DICHIARO:([\w+/=\s]+):/.exec(text)[1]), (c) => c.charCodeAt(0));
+      const data = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream("gzip"))));
+      return typeof data.stats === "string" ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function copyBackup() {
+    try {
+      await navigator.clipboard.writeText(t("backup.text", { date: dayName(todayKey()), code: app.backup }));
+      toast(t("backup.copied"));
+    } catch {
+      toast(t("backup.no_copy"));
+    }
+  }
+
+  /** I valori si scrivono come sono: chi li legge non si fida gia' adesso (parseStats, parseRun, parseDaily...). */
+  async function pasteBackup() {
+    const text = prompt(t("backup.ask"));
+    if (!text) return;
+    const data = await readBackup(text);
+    if (!data) {
+      toast(t("backup.bad"));
+      return;
+    }
+    if (!window.confirm(t("backup.confirm"))) return;
+    for (const key of BACKUP_KEYS) store.set(key, typeof data[key] === "string" ? data[key] : "");
+    store.set("saved", ""); // la partita in corso era dei progressi di prima
+    location.reload();
+  }
+
   /* -------------------------------------------------------------- init -- */
 
   function wire() {
@@ -4015,10 +4206,11 @@
     applyFeel();
     $("playerName").value = app.name;
     $("playerName").addEventListener("input", renderProfile);
-    const hash = location.hash.replace("#", "").toUpperCase();
-    // Arrivati da un link condiviso: il codice e' gia' scritto, manca solo «Entra».
-    if (hash) {
-      $("codeJoin").value = hash;
+    // Arrivati da un link condiviso, o tornati dopo che Android ha chiuso l'app a un tavolo:
+    // il codice e' gia' scritto, manca solo «Entra».
+    const code = location.hash.replace("#", "").toUpperCase() || lastRoom();
+    if (code) {
+      $("codeJoin").value = code;
       showJoin(true, false);
     }
     $("btnHaveCode").onclick = () => showJoin(true);
@@ -4058,8 +4250,9 @@
     function leaveTable() {
       app.offline = false;
       app.wantConnection = false;
-      if (app.link) app.link.close();
-      app.link = null;
+      closeTable();
+      store.set("room", "");
+      $("connBanner").hidden = true;
       clearBusy();
       app.state = null;
       app.coach = null;
@@ -4067,13 +4260,30 @@
       history.replaceState(null, "", location.pathname);
       showHomeView();
     }
-    $("btnLeave").onclick = () => (climbPlaying() ? leaveClimb() : app.run ? leaveMission() : leaveTable());
+    /** Che cosa si perde uscendo adesso, o niente: un tocco storto non deve costare la partita. */
+    function leaveQuestion() {
+      const state = app.state;
+      const lobby = !!state && state.screen === "lobby";
+      if (!state || (!lobby && state.game.phase === "game_over")) return "";
+      const others = (state.seats || state.game.players).some((p) => !p.is_bot && p.connected && p.id !== state.you);
+      const onServer = !window.TRANS_TRANSPORT; // li' il tavolo resta anche se esce chi l'ha creato
+      if (others && state.is_host && !onServer) return "leave.confirm_host";
+      if (lobby) return "";
+      return others || onServer ? "leave.confirm_guest" : "leave.confirm_game";
+    }
+    $("btnLeave").onclick = () => {
+      if (climbPlaying()) return leaveClimb();
+      const question = leaveQuestion();
+      if (question && !window.confirm(t(question, { room: app.room }))) return;
+      if (app.run) leaveMission();
+      else leaveTable();
+    };
     // A fine partita il riquadro copre "Esci": la home ha il suo link, per tutti.
     $("btnEndHome").onclick = leaveTable;
 
     // La mano guidata: si propone al primo avvio, a chi non ha ancora niente di salvato,
     // e si rifa' da Regole. Chi arriva da un invito va dritto al tavolo.
-    if (firstTime && !hash && window.TRANS_TRANSPORT) $("tutorialWelcomeOverlay").hidden = false;
+    if (firstTime && !code && window.TRANS_TRANSPORT) $("tutorialWelcomeOverlay").hidden = false;
     $("btnTutorialStart").onclick = startTutorial;
     $("btnTutorialNo").onclick = dismissWelcome;
     $("btnTutorialTry").onclick = startTutorial;
@@ -4089,8 +4299,6 @@
     $("campTitle").onclick = secretTap;
     $("btnCampaign").onclick = showCampaign;
     // La Scalata: la fascia in home, la mappa e i riquadri (prima del tavolo, esito, premi, fine).
-    reconcileClimb();
-    renderHomeClimb();
     $("btnClimb").onclick = openClimb;
     $("btnClimbHome").onclick = () => { closeClimbOverlays(); showHomeView(); };
     $("btnClimbGo").onclick = () => {
@@ -4098,7 +4306,7 @@
       if (run && run.phase === "map" && !run.end) openClimbBrief();
       else resumeClimb();
     };
-    $("btnClimbBriefStart").onclick = startClimbTable;
+    $("btnClimbBriefStart").onclick = () => startClimbTable();
     $("btnClimbBriefCancel").onclick = closeClimbBrief;
     $("climbBriefOverlay").onclick = (e) => { if (e.target === $("climbBriefOverlay")) closeClimbBrief(); };
     $("btnClimbNext").onclick = onClimbNext;
@@ -4112,8 +4320,9 @@
     $("btnClimbReplace").onclick = confirmClimbReplace;
     $("btnClimbReplaceBack").onclick = openClimbOffers;
     $("btnClimbEndHome").onclick = () => { closeClimbOverlays(); showHomeView(); };
-    $("btnClimbAgain").onclick = () => newClimb(true);
-    $("btnClimbNew").onclick = () => newClimb(false);
+    $("btnClimbCode").onclick = askClimbCode;
+    $("btnClimbAgain").onclick = () => newClimb(app.climbRun.code);
+    $("btnClimbNew").onclick = () => newClimb();
     $("btnClimbTalClose").onclick = closeClimbTal;
     $("climbTalOverlay").onclick = (e) => { if (e.target === $("climbTalOverlay")) closeClimbTal(); };
     $("btnCampHome").onclick = showHomeView;
@@ -4160,6 +4369,8 @@
     // Statistiche e traguardi: all'avvio arrivano in silenzio quelli dei progressi gia' salvati.
     $("btnStats").onclick = () => openStats();
     $("btnCloseStats").onclick = closeStats;
+    $("btnBackupCopy").onclick = copyBackup;
+    $("btnBackupPaste").onclick = pasteBackup;
     $("statsOverlay").onclick = (e) => { if (e.target === $("statsOverlay")) closeStats(); };
     $("tabNumbers").onclick = () => { app.statsTab = "numbers"; fillStats(); };
     $("tabAchievements").onclick = () => { app.statsTab = "achievements"; fillStats(); };
@@ -4168,9 +4379,7 @@
     if (dailyAvailable()) setTimeout(() => prepareChallenge(daily().dateKey(), false).catch(() => {}), 1500);
 
     $("btnCopyLink").onclick = async () => {
-      // Nell'app l'indirizzo della pagina e' https://localhost: il link da
-      // passare e' quello del sito pubblico, che la build dell'app incorpora.
-      const url = (window.TRANS_SHARE_URL || location.origin + location.pathname) + "#" + app.room;
+      const url = gameUrl() + "#" + app.room;
       try {
         await navigator.clipboard.writeText(url);
         toast(t("toast.copied", { url }));
@@ -4186,9 +4395,12 @@
       btn.onclick = () => send({ type: "set_mode", mode: btn.dataset.mode });
     });
 
-    $("btnBidConfirm").onclick = confirmBid;
+    // «Confermo» compare dove c'erano i numeri: il secondo tocco di un doppio tocco su un
+    // numero dichiarava senza chiedere.
+    $("btnBidConfirm").onclick = () => { if (Date.now() - app.bidAt >= DOUBLE_TAP_MS) confirmBid(); };
     $("btnBidCancel").onclick = cancelBid;
 
+    $("btnLock").onclick = () => send({ type: "set_locked", on: !(app.state && app.state.locked) });
     $("btnStart").onclick = () => send({ type: "start" });
     $("btnNextRound").onclick = () => send({ type: "next_round" });
     $("btnRematch").onclick = () => send({ type: "rematch" });
@@ -4230,6 +4442,7 @@
       $("rulesOverlay").hidden = false;
     };
     $("btnCloseRules").onclick = () => { $("rulesOverlay").hidden = true; };
+    $("btnProblem").onclick = writeProblem;
     $("rulesOverlay").onclick = (e) => { if (e.target === $("rulesOverlay")) $("rulesOverlay").hidden = true; };
 
     $("btnChat").onclick = openChat;
@@ -4294,10 +4507,11 @@
       }
     });
 
-    // Se ricarichi la pagina mentre sei a un tavolo, ci rientri da solo.
-    const previous = store.get("room");
-    if (hash && app.playerId && app.name) connect(hash, app.name);
-    else if (previous && app.playerId && app.name && !hash) showScreen("home");
+    // Chi il nome e un posto li ha gia' ci rientra da solo. Se no si riprende la partita lasciata a meta'.
+    if (code && app.playerId && app.name) connect(code, app.name);
+    else if (!code) resumeGame();
+    reconcileClimb();
+    renderHomeClimb();
 
     checkForUpdate();
   }

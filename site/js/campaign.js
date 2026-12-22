@@ -22,7 +22,7 @@
 import { RoundKind, buildDeck, deal, sortHand } from "./engine.js";
 import { FELTS, TITLES } from "./looks.js";
 import { seededRandom } from "./rng.js";
-import { Table, handleClientMessage, newRoomCode } from "./room.js";
+import { Table, handleClientMessage, newRoomCode, resumeTable, saveTable } from "./room.js";
 import { TASKS } from "./tasks.js";
 
 const N = RoundKind.NORMAL;
@@ -1068,8 +1068,9 @@ export function missionTable(handlers, mission, setup) {
     });
   }
 
+  const open = handlers.resume ? resumeTable(table, session, handlers.resume) : handlers.onOpen;
   setTimeout(() => {
-    if (table) handlers.onOpen();
+    if (table) open();
   }, 0);
 
   return {
@@ -1096,6 +1097,7 @@ export function missionTable(handlers, mission, setup) {
       if (NOT_IN_A_MISSION.has(message.type)) return;
       handleClientMessage(table, session, message, session.sink);
     },
+    save: () => saveTable(table),
     close() {
       table = null;
     },

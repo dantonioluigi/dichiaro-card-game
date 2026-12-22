@@ -422,6 +422,7 @@ def test_the_bot_names_are_the_same_as_in_the_javascript_table():
     source = (pathlib.Path(__file__).resolve().parents[1] / "site" / "js" / "room.js").read_text(encoding="utf-8")
     block = regex.search(r"BOT_NAMES = \{(.*?)\n\};", source, regex.S).group(1)
     page = {level: regex.findall(r'"([^"]+)"', names) for level, names in regex.findall(r"(\w+): \[(.*?)\]", block)}
+    assert page.pop("asso")  # l'asso c'e' solo nel tavolo JavaScript (site/js/asso.js)
     assert page == room_module.BOT_NAMES
     assert set(page) == set(room_module.bots.LEVELS)
 
@@ -616,7 +617,9 @@ def test_a_player_who_leaves_is_replaced_by_a_bot(client):
         assert anna["auto"] is True
         assert any("Anna esce: al suo posto gioca un bot." in line for line in state["game"]["log"])
 
-        # La partita va avanti da sola: il bot gioca le mani di Anna.
+        # La partita va avanti da sola: il bot gioca le mani di Anna. La frase fa arrivare uno
+        # stato nuovo: se tocca gia' a Luigi, prima della sua mossa non ne arriverebbero altri.
+        host.send_json({"type": "chat", "say": "ciao"})
         with deadline(20):
             final = play_full_game(host)
         assert final["winner"]
@@ -892,3 +895,113 @@ def test_pages_carry_security_headers_and_no_room_oracle(client):
     assert page.headers["x-frame-options"] == "DENY"
     # Prima diceva 200 o 404 per ogni codice: un modo gratis per cercare tavoli aperti.
     assert client.get("/api/rooms/ABCD").status_code == 404
+
+
+def test_un_bot_che_si_rompe_non_ferma_la_partita(client, monkeypatch):
+    def broken(*_):
+        raise RuntimeError("bot rotto")
+    monkeypatch.setattr(room_module.bots, "act", broken)
+    with client.websocket_connect("/ws") as host:
+        join(host, "Luigi")
+        for level in ("facile", "esperto"):
+            host.send_json({"type": "add_bot", "level": level})
+        host.send_json({"type": "start"})
+        with deadline(20):
+            assert play_full_game(host)["winner"]
+
+
+def test_chi_e_collegato_ma_non_gioca_non_blocca_gli_altri(monkeypatch):
+    monkeypatch.setattr(room_module, "IDLE_AFTER", 0.15)
+    monkeypatch.setattr(room_module, "IDLE_AGAIN", 0.01)
+
+    async def scenario():
+        room = room_module.Room("ABCD")
+        luigi = room.join(None, "Luigi", None)
+        anna = room.join(None, "Anna", None)
+        room.start(luigi.id)
+        game = room.game
+        first = room.seats[game.current_actor()]
+        room.pump()
+        await asyncio.sleep(0.05)
+        room.pump()  # una frase in chat: l'attesa non riparte
+        assert not first.idle and game.players[game.current_actor()].bid is None
+        await asyncio.sleep(0.13)
+        line = f"{first.name} non risponde: gioca un bot finche' non torna."
+        assert first.idle and game.log.count(line) == 1
+
+        # Da qui nessuno dei due gioca: la partita va avanti lo stesso, e lo dice una volta sola.
+        with deadline(20):
+            while not game.is_over:
+                if game.phase is Phase.ROUND_OVER:
+                    room.next_round(luigi.id)
+                    room.pump()
+                await asyncio.sleep(0.01)
+        assert first.connected and not first.is_bot
+        assert game.log.count(line) <= 1  # il diario tiene le ultime 200 righe
+
+        # Chi torna a giocare non e' piu' segnato; e chi resta solo coi bot ci pensa quanto vuole.
+        room.back_to_lobby(luigi.id)
+        room.start(luigi.id)
+        seat = room.seats[room.game.current_actor()]
+        seat.idle = True
+        room.bid(seat.id, room.game.legal_bids(room.game.current_actor())[0])
+        assert not seat.idle
+        room.leave(anna.id)
+        room.pump()
+        with deadline(20):
+            while room.game.current_actor() != 0:
+                await asyncio.sleep(0.01)
+        turn = room_module.turn_of(room.game)
+        await asyncio.sleep(0.3)
+        assert room_module.turn_of(room.game) == turn, "da solo coi bot, il bot ha giocato per lui"
+
+    asyncio.run(scenario())
+
+
+def test_a_ingressi_bloccati_rientra_solo_chi_ha_un_posto(client):
+    with deadline(20), client.websocket_connect("/ws") as host, client.websocket_connect("/ws") as guest:
+        code = join(host, "Luigi")["room"]
+        anna = join(guest, "Anna", room=code)
+        guest.send_json({"type": "set_locked", "on": True})
+        assert "solo chi ha creato" in next_error(guest)["message"]
+        host.send_json({"type": "remove_player", "player_id": anna["player_id"]})
+        state_until(host, lambda s: s["locked"] and len(s["seats"]) == 1)
+        with client.websocket_connect("/ws") as again:  # la stessa persona, senza il suo id
+            again.send_json({"type": "join", "room": code, "name": "Anna"})
+            assert "bloccato gli ingressi" in next_error(again)["message"]
+        host.send_json({"type": "set_locked", "on": False})
+        state_until(host, lambda s: not s["locked"])
+        with client.websocket_connect("/ws") as bea:
+            seat = join(bea, "Bea", room=code)
+            host.send_json({"type": "set_locked", "on": True})
+            state_until(bea, lambda s: s["locked"])
+            host.send_json({"type": "start"})
+            state_until(bea, lambda s: s["screen"] == "game")
+        with client.websocket_connect("/ws") as back:
+            assert join(back, "Bea", room=code, player_id=seat["player_id"], secret=seat["secret"])["player_id"] == seat["player_id"]
+
+
+def test_il_primo_mazziere_si_estrae():
+    # Se fosse sempre il primo posto, darebbe lui le carte anche nel round da una, a ogni rivincita.
+    dealers = set()
+    for _ in range(60):
+        room = room_module.Room("ABCD")
+        host = room.join(None, "Luigi", object())
+        for _ in range(3):
+            room.add_bot(host.id)
+        room.start(host.id)
+        dealers.add(room.game.dealer)
+    assert dealers == {0, 1, 2, 3}
+
+
+def test_il_collegamento_vecchio_non_alza_chi_e_rientrato():
+    # Chi rientra apre un collegamento nuovo: quello di prima puo' cadere dopo.
+    room = room_module.Room("ABCD")
+    room.join(None, "Anna", object())
+    old, new = object(), object()
+    bea = room.join(None, "Bea", old)
+    room.join(bea.id, "Bea", new, bea.secret)
+    room.leave(bea.id, old)
+    assert room.seat_by_id(bea.id) is bea and bea.connected
+    room.leave(bea.id, new)
+    assert room.seat_by_id(bea.id) is None

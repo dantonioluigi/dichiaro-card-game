@@ -41,6 +41,7 @@ const TURN_FETCH_TIMEOUT = 6000; // credenziali del relay
 const PING_EVERY = 10000;
 const SILENCE_LIMIT = 30000;     // oltre, chi tace e' considerato uscito
 const EXPEL_CLOSE_DELAY = 1500;  // il tempo per far arrivare il motivo a chi e' escluso
+const REJOIN_FOR = 120000;       // quanto un ospite riprova a rientrare, se il collegamento cade
 
 // Piu' di uno, di fornitori diversi: se uno e' giu' non si resta ciechi.
 const STUN_SERVERS = [
@@ -184,6 +185,7 @@ function hostTable(handlers) {
   let peer = null;
   let closed = false;
   let sweeper = null;
+  let lastSweep = 0;
   const guests = new Set();
   // Dopo close() il Table ha ancora i timer dei bot: senza questa guardia, un
   // loro messaggio tardivo rimetterebbe in primo piano il tavolo appena lasciato.
@@ -324,7 +326,7 @@ function hostTable(handlers) {
     const drop = () => {
       if (!guests.delete(guest)) return;
       if (table && guest.playerId && !guest.away) {
-        table.leave(guest.playerId);
+        table.leave(guest.playerId, guest.sink);
         table.broadcast();
         table.pump();
       }
@@ -356,11 +358,15 @@ function hostTable(handlers) {
   function sweepSilentGuests() {
     if (!table) return;
     const now = Date.now();
+    // Se e' passato molto piu' di un giro, a dormire era il telefono di chi ospita (app in
+    // background): gli ospiti non c'entrano, e il loro silenzio si conta da adesso.
+    if (lastSweep && now - lastSweep > SILENCE_LIMIT) for (const guest of guests) guest.lastHeard = now;
+    lastSweep = now;
     let changed = false;
     for (const guest of silentSessions([...guests], now, SILENCE_LIMIT)) {
       if (guest.away) continue;
       guest.away = true;
-      table.leave(guest.playerId);
+      table.leave(guest.playerId, guest.sink);
       changed = true;
     }
     // Chi non e' mai riuscito a entrare non tiene occupato niente.
@@ -399,6 +405,7 @@ function hostTable(handlers) {
       clearInterval(sweeper);
       if (peer) peer.destroy();
       peer = null;
+      if (table) table.stop();
       table = null;
     },
   };
@@ -422,7 +429,7 @@ function joinAsGuest(handlers) {
     if (closed) return;
     relay = ice.relay;
     peer = new Peer(peerOptions(ice));
-    giveUp = setTimeout(() => finish(brokerReached ? directFailure() : MESSAGES.broker), OPEN_TIMEOUT);
+    giveUp = setTimeout(() => lost(brokerReached ? directFailure() : MESSAGES.broker), OPEN_TIMEOUT);
 
     peer.on("open", () => {
       if (closed) return;
@@ -459,16 +466,18 @@ function joinAsGuest(handlers) {
       });
       // Prima dell'apertura, chiusura ed errore significano che il collegamento
       // diretto non e' riuscito (PeerJS chiude la connessione quando ICE fallisce).
-      conn.on("close", () => finish(opened ? MESSAGES.hostClosed : directFailure()));
-      conn.on("error", () => finish(opened ? MESSAGES.hostLost : directFailure()));
+      // Dopo, la sola chiusura e' l'host che se ne va: il tavolo non c'e' piu'. Se
+      // cade la rete PeerJS manda prima l'errore, e il tavolo e' ancora li'.
+      conn.on("close", () => (opened ? finish(MESSAGES.hostClosed) : lost(directFailure())));
+      conn.on("error", () => lost(opened ? MESSAGES.hostLost : directFailure()));
     });
 
     peer.on("error", (err) => {
       if (err.type === "peer-unavailable") {
-        return finish(`nessuna stanza aperta con il codice ${code}`);
+        return lost(handlers.lostAt ? MESSAGES.hostLost : `nessuna stanza aperta con il codice ${code}`);
       }
       if (opened) return; // a partita avviata il broker non serve piu'
-      finish(brokerReached ? directFailure() : brokerError(err));
+      lost(brokerReached ? directFailure() : brokerError(err));
     });
   });
 
@@ -485,19 +494,29 @@ function joinAsGuest(handlers) {
     if (closed || !conn) return;
     const now = Date.now();
     if (waitingSince !== null && now - waitingSince > SILENCE_LIMIT) {
-      return finish(MESSAGES.hostLost);
+      return lost(MESSAGES.hostLost);
     }
     if (waitingSince === null) waitingSince = now;
     safeSend(conn, { type: "ping" });
   }
 
-  function finish(message) {
+  /**
+   * E' caduto un collegamento aperto, o non riesce il tentativo di rifarlo: il posto e'
+   * ancora nostro (lo tiene il segreto), quindi per due minuti la chiusura non e'
+   * definitiva e l'app riprova. Un primo ingresso che non riesce, invece, lo e' subito.
+   */
+  function lost(message) {
+    const since = handlers.lostAt || Date.now();
+    finish(message, (opened || !!handlers.lostAt) && Date.now() - since < REJOIN_FOR);
+  }
+
+  function finish(message, retry = false) {
     if (closed) return;
     closed = true;
     clearTimeout(giveUp);
     clearInterval(pinger);
     if (peer) peer.destroy();
-    handlers.onClose({ fatal: true, message });
+    handlers.onClose({ fatal: !retry, message });
   }
 
   return {

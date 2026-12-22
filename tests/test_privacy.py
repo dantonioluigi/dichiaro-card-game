@@ -89,7 +89,8 @@ def test_la_sfida_del_giorno_si_gioca_senza_rete():
         "daily": {"aims", "bots", "campaign", "engine", "rng"},
         "daily-worker": {"daily"},
         "aims": {"bots", "engine"},
-        "bots": {"engine"},
+        "bots": {"asso", "engine"},
+        "asso": {"engine"},
     }
     for name, deps in allowed.items():
         code = (ROOT / "site" / "js" / f"{name}.js").read_text(encoding="utf-8")

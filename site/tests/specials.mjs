@@ -8,8 +8,8 @@
 
 import {
   FIRST_LAST_BONUS, Game, IllegalMove, MODIFIERS, Phase, RoundKind, Special, buildDeck, buildSchedule, customSchedule,
-  deal, drawModifiers, fullDeck, isSpecial, leadOf, legalFrom, modifierFits, rankOf, sortHand, specialOf, suitOf,
-  trickWinner,
+  deal, drawModifiers, fullDeck, isSpecial, leadOf, legalFrom, modifierFits, rankOf, shuffle, sortHand, specialOf, suitOf,
+  trickKey, trickWinner,
 } from "../js/engine.js";
 import * as bots from "../js/bots.js";
 import { hashSeed, seededRandom } from "../js/rng.js";
@@ -326,6 +326,55 @@ check(same(botSpot(["*F1", "AS"], ["2S", "3S"], 1, 0, { F: 1 }), { card: "*F1", 
 check(same(botSpot(["*J1", "2S"], ["AS", "KS"], 1, 0, { J: 1 }), { card: "2S", as: null }),
       "il bot che vuole perdere butta via il Jolly");
 
+/* ------------------------------------------------ la stima delle prese */
+
+// La stima dei bot fa i conti coi numeri (site/js/bots.js); questa e' la stessa scritta con
+// le regole del motore. Devono dare lo stesso valore e pescare gli stessi numeri a caso: le
+// sfide del giorno e la Scalata si rifanno uguali dal seme.
+function plainEstimate(hand, n, trump, unseen, samples, random) {
+  const plain = (card) => (specialOf(card) === Special.MATTO ? "*J" + card.slice(2) : card);
+  const lowest = (cards, force) => cards.reduce((a, b) => (force(b) < force(a) ? b : a));
+  let taken = 0;
+  for (let s = 0; s < samples; s++) {
+    const pool = shuffle(unseen, random).map(plain);
+    const hands = [hand.map(plain)];
+    for (let p = 1; p < n; p++) hands.push(pool.slice((p - 1) * hand.length, p * hand.length));
+    for (let leader = 0; hands[leader].length;) {
+      const trick = [];
+      for (let step = 0; step < n; step++) {
+        const player = (leader + step) % n;
+        const lead = leadOf(trick);
+        const legal = legalFrom(hands[player], lead);
+        const wins = (card) => trickWinner([...trick, { player, card }], trump) === player;
+        const winners = legal.filter(wins);
+        const card = lowest(winners.length ? winners : legal, (c) => trickKey(c, lead || suitOf(c), trump));
+        hands[player].splice(hands[player].indexOf(card), 1);
+        trick.push({ player, card });
+      }
+      leader = trickWinner(trick, trump);
+      if (leader === 0) taken += 1;
+    }
+  }
+  return taken / samples;
+}
+{
+  const random = seededRandom(hashSeed("stima"));
+  const pick = (items) => items[Math.floor(random() * items.length)];
+  let equal = 0;
+  const TRIES = 400;
+  for (let i = 0; i < TRIES; i++) {
+    const n = 2 + Math.floor(random() * 6);
+    const cards = 1 + Math.floor(random() * 7);
+    const trump = pick([null, "H", "D", "C", "S"]);
+    const deck = buildDeck(pick([null, { J: 2, F: 2, M: 2 }, { M: 1 }]));
+    const [hand] = deal(n, cards, random, deck);
+    const unseen = deck.filter((c) => !hand.includes(c));
+    const [one, two] = [seededRandom(i), seededRandom(i)];
+    if (bots.estimateTricks(hand, n, trump, unseen, 10, one) === plainEstimate(hand, n, trump, unseen, 10, two) && one() === two()) equal += 1;
+  }
+  check(equal === TRIES, `la stima veloce e quella con le regole del motore: uguali ${equal} volte su ${TRIES}`);
+}
+
 /* ------------------------------------------ il tavolo della Partita speciale */
 
 {
@@ -458,7 +507,7 @@ for (let n = 2; n <= 7; n++) {
       const random = seededRandom(hashSeed(`${n}-${JSON.stringify(specials)}-${level}`));
       const schedule = buildSchedule("long");
       const modifiers = drawModifiers(schedule, MODIFIERS, 0.6, random);
-      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Bot ${i}`, isBot: true, botLevel: bots.LEVELS[(i + bots.LEVELS.indexOf(level)) % 3] }));
+      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `Bot ${i}`, isBot: true, botLevel: bots.LEVELS[(i + bots.LEVELS.indexOf(level)) % bots.LEVELS.length] }));
       const game = new Game(players, { mode: "long", specials, modifiers, random });
       const where = `${n} giocatori, ${JSON.stringify(specials)}, ${level}`;
       let guard = 0;
@@ -486,7 +535,7 @@ for (let n = 2; n <= 7; n++) {
     }
   }
 }
-check(games === 6 * SETS.length * 3, `partite finite: ${games}`);
+check(games === 6 * SETS.length * bots.LEVELS.length, `partite finite: ${games}`);
 check(mattoPlays > 50, `il Matto e' stato giocato solo ${mattoPlays} volte`);
 
 if (failures.length) {

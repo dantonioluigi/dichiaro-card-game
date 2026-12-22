@@ -13,6 +13,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import vm from "node:vm";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,8 @@ const root = path.join(here, "..", "..");
 /* ------------------------------------------------------------- il finto DOM */
 
 let stores = new Map(); // id -> proprieta' assegnate all'elemento, nella pagina dell'app aperta per ultima
+// I pulsanti dei livelli dei bot, uno per ognuno di index.html.
+const levelButtons = [...fs.readFileSync(path.join(root, "web", "index.html"), "utf8").matchAll(/data-level="(\w+)"/g)].map(([, level]) => ({ dataset: { level } }));
 
 /** Un oggetto che accetta qualunque uso: legge e chiama senza rompersi. */
 function ghost(store = {}) {
@@ -75,7 +78,7 @@ const prop = (id, name) => (stores.get(id) || { store: {} }).store[name];
 const created = []; // gli elementi che l'app crea (carte, didascalie...) con quello che gli assegna
 const focused = []; // gli elementi creati a cui l'app ha dato il fuoco (.focus()), in ordine
 const listeners = {};
-const rootStore = { dataset: {} }; // <html>: modalita' ufficio, tavolo e dorso
+let rootStore = { dataset: {} }; // <html> dell'app aperta per ultima: modalita' ufficio, tavolo e dorso
 const localStore = new Map([["trans.pid", "p-test"], ["trans.name", "Luigi"]]);
 
 // Node ha gia' alcuni di questi nomi (navigator...) come proprieta' di sola lettura.
@@ -93,7 +96,7 @@ define("document", {
     return ghost(store);
   },
   querySelector: () => ghost({ href: "" }),
-  querySelectorAll: () => [],
+  querySelectorAll: (selector) => (selector === "#botControls .ghost" ? levelButtons : []),
   addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
   documentElement: ghost(rootStore),
   visibilityState: "visible",
@@ -170,60 +173,71 @@ let dailyHandlers = null;
 let dailyLink = null;
 const dailyDeals = [];
 
+function openTable(handlers) {
+  if (handlers.daily && dailyModule) {
+    dailyHandlers = handlers;
+    const link = dailyModule.dailyTable(handlers, handlers.daily);
+    dailyLink = {
+      get table() { return link.table; },
+      send(msg) {
+        link.send(msg);
+        if (msg && msg.type === "join" && link.table.game) dailyDeals.push(link.table.game.players.map((p) => [...p.hand]));
+      },
+      save: () => link.save(),
+      close() { link.close(); },
+    };
+    return dailyLink;
+  }
+  if (handlers.tutorial && tutorialModule) {
+    tutorialLink = tutorialModule.tutorialTable(handlers);
+    return tutorialLink;
+  }
+  if (handlers.climb && climbModule) {
+    climbHandlers = handlers;
+    climbLink = climbModule.climbTable(handlers, handlers.climb);
+    return climbLink;
+  }
+  if (handlers.mission && campaignModule) {
+    campaignHandlers = handlers;
+    campaignLink = campaignModule.campaignTable(handlers, handlers.mission);
+    return campaignLink;
+  }
+  // "Partita contro i bot": il tavolo nella pagina, quello vero.
+  if (handlers.local) {
+    offlineHandlers = handlers;
+    offlineLink = localTable(handlers);
+    return offlineLink;
+  }
+  appHandlers = handlers;
+  setTimeout(() => handlers.onOpen(), 0);
+  return {
+    send: (msg) => handleClientMessage(table, session, msg, deliver),
+    close() {},
+  };
+}
+
+// I tavoli della pagina: chiudendo l'app finiscono con lei.
+const pageLinks = [];
 window.TRANS_TRANSPORT = {
   create(handlers) {
-    if (handlers.daily && dailyModule) {
-      dailyHandlers = handlers;
-      const link = dailyModule.dailyTable(handlers, handlers.daily);
-      dailyLink = {
-        get table() { return link.table; },
-        send(msg) {
-          link.send(msg);
-          if (msg && msg.type === "join" && link.table.game) dailyDeals.push(link.table.game.players.map((p) => [...p.hand]));
-        },
-        close() { link.close(); },
-      };
-      return dailyLink;
-    }
-    if (handlers.tutorial && tutorialModule) {
-      tutorialLink = tutorialModule.tutorialTable(handlers);
-      return tutorialLink;
-    }
-    if (handlers.climb && climbModule) {
-      climbHandlers = handlers;
-      climbLink = climbModule.climbTable(handlers, handlers.climb);
-      return climbLink;
-    }
-    if (handlers.mission && campaignModule) {
-      campaignHandlers = handlers;
-      campaignLink = campaignModule.campaignTable(handlers, handlers.mission);
-      return campaignLink;
-    }
-    // "Partita contro i bot": il tavolo nella pagina, quello vero.
-    if (handlers.local) {
-      offlineHandlers = handlers;
-      offlineLink = localTable(handlers);
-      return offlineLink;
-    }
-    appHandlers = handlers;
-    setTimeout(() => handlers.onOpen(), 0);
-    return {
-      send: (msg) => handleClientMessage(table, session, msg, deliver),
-      close() {},
-    };
+    pageLinks.push(openTable(handlers));
+    return pageLinks.at(-1);
   },
 };
 
 // L'app si puo' "riaprire" piu' volte nello stesso processo: ogni volta parte
 // da una pagina nuova, come dopo aver chiuso e riaperto l'app sul telefono.
 const appSource = fs.readFileSync(path.join(root, "web", "app.js"), "utf8");
-// Ogni copia ha la sua pagina: quelle aperte prima restano vive (timer dei bot,
-// prese ancora sul tavolo) e, sugli stessi elementi, ridisegnavano le loro
-// schermate sopra quella nuova (la lobby spariva 16 ms dopo essersi aperta).
+// Ogni copia ha la sua pagina, <html> compreso: quelle aperte prima restano vive
+// (timer dei bot, prese ancora sul tavolo) e, sugli stessi elementi, ridisegnavano
+// le loro schermate sopra quella nuova (la lobby spariva 16 ms dopo essersi aperta,
+// e al tavolo ogni tanto mancava il colore scelto).
 function loadApp() {
+  for (const link of pageLinks.splice(0)) link.close();
   stores = new Map();
+  rootStore = { dataset: {} };
   const own = stores;
-  const page = { ...document, getElementById: (id) => elementIn(own, id) };
+  const page = { ...document, getElementById: (id) => elementIn(own, id), documentElement: ghost(rootStore) };
   element("screenHome").hidden = false; // come in index.html: la home e' lo schermo di partenza
   listeners.DOMContentLoaded = [];
   vm.runInThisContext(`(function (document) {${appSource}\n})`, { filename: "web/app.js" })(page);
@@ -248,6 +262,8 @@ async function until(condition, ms = 5000) {
   return condition();
 }
 const click = (id) => prop(id, "onclick")();
+/** Lascia passare il tempo in cui due tocchi valgono per uno (DOUBLE_TAP_MS in app.js). */
+const doubleTap = async () => { const at = Date.now(); await until(() => Date.now() - at > 400); };
 
 /* ------------------------------------------------ avviso di aggiornamento */
 
@@ -1098,6 +1114,158 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(stars() === 0 && !localStore.get("trans.look")?.includes("quattro"), "con tutto sbloccato il gesto non riparte da zero");
 }
 
+/* -------------------------------------------------- uscire, cadere, rientrare */
+
+{
+  // La rete finta di questa parte: si annota ogni collegamento, e lo si fa cadere a mano.
+  const network = window.TRANS_TRANSPORT.create;
+  const links = [];
+  window.TRANS_TRANSPORT.create = (handlers) => {
+    const link = { handlers, sent: [], closed: false, send(m) { link.sent.push(m); }, close() { link.closed = true; } };
+    links.push(link);
+    return link;
+  };
+  const before = [...localStore];
+  const asked = [];
+  let answer = false;
+  globalThis.confirm = (text) => { asked.push(text); return answer; };
+  const saved = () => JSON.parse(localStore.get("trans.room") || "null");
+  const reopen = async () => { stores = new Map(); loc.hash = ""; loadApp(); await sleep(10); };
+
+  // Gli ingressi li blocca solo chi ha creato il tavolo; gli altri leggono che sono bloccati.
+  {
+    await reopen();
+    element("playerName").value = "Luigi";
+    click("btnCreate");
+    const link = links.pop();
+    const mine = new Table("WXYZ");
+    const me = mine.join(null, "Luigi", () => {});
+    const show = (id) => link.handlers.onMessage(mine.snapshotFor(id));
+    show(me.id);
+    check(prop("btnLock", "hidden") === false && prop("btnLock", "textContent") === "Blocca gli ingressi" && prop("lobbyLocked", "hidden") === true
+          && prop("lobbyOpen", "hidden") === false, "in lobby manca «Blocca gli ingressi»");
+    click("btnLock");
+    check(JSON.stringify(link.sent.at(-1)) === '{"type":"set_locked","on":true}', `«Blocca gli ingressi» manda ${JSON.stringify(link.sent.at(-1))}`);
+    mine.setLocked(me.id, true);
+    show(me.id);
+    check(prop("btnLock", "textContent") === "Sblocca gli ingressi" && prop("lobbyLocked", "hidden") === false && prop("lobbyOpen", "hidden") === true,
+          "a ingressi bloccati la lobby dice ancora di condividere il codice");
+    click("btnLock");
+    check(link.sent.at(-1).on === false, "«Sblocca gli ingressi» non sblocca");
+    show(mine.join(me.id, "Luigi", () => {}, me.secret) && "un ospite");
+    check(prop("btnLock", "hidden") === true, "un ospite vede «Blocca gli ingressi»");
+    click("btnLeave");
+  }
+
+  // Il tavolo e' di Anna; Luigi entra col codice.
+  const annas = new Table("ABCD");
+  const anna = annas.join(null, "Anna", () => {});
+  const luigi = annas.join(null, "Luigi", () => {});
+  const enters = (link) => {
+    link.handlers.onOpen();
+    link.handlers.onMessage({ type: "welcome", room: "ABCD", player_id: luigi.id, secret: luigi.secret, name: "Luigi" });
+    link.handlers.onMessage(annas.snapshotFor(luigi.id));
+  };
+  localStore.delete("trans.room");
+  localStore.set("trans.name", "Luigi");
+  await reopen();
+  check(links.length === 0, "senza un tavolo lasciato a meta' l'app si collega da sola");
+  element("playerName").value = "Luigi";
+  element("codeJoin").value = "abcd";
+  click("btnJoin");
+  enters(links[0]);
+  check(saved()?.[0] === "ABCD", `il codice del tavolo di Anna non resta sul telefono: ${localStore.get("trans.room")}`);
+  click("btnLeave");
+  check(asked.length === 0 && prop("screenHome", "hidden") === false && saved() === null,
+        `dalla lobby di un altro si esce senza domande, e il tavolo si dimentica: ${asked} / ${localStore.get("trans.room")}`);
+
+  // A partita in corso cade la rete: resta il tavolo, con l'avviso, e si rientra da soli.
+  click("btnJoin");
+  annas.start(anna.id);
+  enters(links[1]);
+  check(prop("screenGame", "hidden") === false && prop("connBanner", "hidden") !== false, "la partita da ospite non parte");
+  links[1].handlers.onClose({ fatal: false, message: "giu'" });
+  check(prop("connBanner", "hidden") === false && prop("screenGame", "hidden") === false, "caduta la rete l'ospite finisce fuori dal tavolo");
+  check(await until(() => links.length === 3), "caduta la rete l'app non riprova");
+  check(links[2].handlers.room === "ABCD" && Date.now() - links[2].handlers.lostAt < 5000, `riprova male: ${links[2].handlers.lostAt}`);
+  const since = links[2].handlers.lostAt;
+  links[2].handlers.onClose({ fatal: false });
+  check(await until(() => links.length === 4) && links[3].handlers.lostAt === since, "a ogni tentativo i due minuti ricominciano da capo");
+  enters(links[3]);
+  const join = links[3].sent.find((m) => m.type === "join");
+  check(join?.player_id === luigi.id && join.secret === luigi.secret && prop("connBanner", "hidden") === true,
+        `rientra senza farsi riconoscere: ${JSON.stringify(join)}`);
+
+  // Un errore nel disegno resta una nota sul telefono: se arrivasse al tavolo, che lo prende
+  // per un collegamento caduto, al posto di chi gioca si siederebbe un bot.
+  const consoleError = console.error;
+  console.error = () => {};
+  localStore.delete("trans.errors");
+  const notesNow = () => JSON.parse(localStore.get("trans.errors") || "[]");
+  for (let i = 0; i < 2; i++) links[3].handlers.onMessage({ ...annas.snapshotFor(luigi.id), game: { phase: "bidding" } });
+  check(notesNow().length === 1, `lo stesso errore due volte: ${notesNow().length} note`);
+  listeners.error.at(-1)({ error: new Error("bot rotto") });
+  listeners.unhandledrejection.at(-1)({ reason: "promessa persa" });
+  console.error = consoleError;
+  const notes = notesNow();
+  check(notes.length === 3 && notes[0].text.startsWith("TypeError") && notes[1].text.startsWith("Error: bot rotto") && notes[2].text.startsWith("promessa persa"),
+        `errori annotati: ${JSON.stringify(notes.map((n) => n.text.slice(0, 40)))}`);
+  links[3].handlers.onMessage(annas.snapshotFor(luigi.id));
+
+  // «Qualcosa non va?» nelle Regole prepara l'email con quegli errori; la manda chi gioca.
+  loc.href = "";
+  click("btnProblem");
+  const mail = decodeURIComponent(String(loc.href));
+  check(mail.startsWith("mailto:luigidantonii98@gmail.com?subject=Dichiaro: qualcosa non va&body=Cosa è successo")
+        && mail.includes("bot rotto") && mail.includes("promessa persa") && !mail.includes("Luigi") && !mail.includes(luigi.secret),
+        `email del problema: ${mail}`);
+  localStore.delete("trans.errors");
+
+  // Android chiude l'app: riaprendola si torna al tavolo da soli, se non e' passato troppo.
+  await reopen();
+  check(links.length === 5 && links[4].handlers.room === "ABCD" && !links[4].handlers.lostAt, "riaprendo l'app non si torna al tavolo");
+  enters(links[4]);
+
+  // «Esci» a partita in corso chiede, e dice che cosa succede.
+  click("btnLeave");
+  check(asked.join() === "Uscire dalla partita? Al tuo posto gioca un bot, finché non rientri con il codice ABCD."
+        && prop("screenGame", "hidden") === false && links[4].closed === false, `da ospite, senza conferma: ${asked}`);
+  links[4].handlers.onMessage({ ...annas.snapshotFor(anna.id) });
+  click("btnLeave");
+  check(asked[1] === "Uscire? Il tavolo è tuo: si chiude per tutti.", `da chi ha creato il tavolo: ${asked[1]}`);
+  const p2p = window.TRANS_TRANSPORT;
+  window.TRANS_TRANSPORT = undefined; // col server Python il tavolo resta
+  click("btnLeave");
+  window.TRANS_TRANSPORT = p2p;
+  check(asked[2] === asked[0], `col server: ${asked[2]}`);
+  luigi.connected = false; // l'altro se n'e' andato: resta una partita coi bot
+  links[4].handlers.onMessage(annas.snapshotFor(anna.id));
+  click("btnLeave");
+  check(asked[3] === "Uscire dalla partita? Non potrai riprenderla.", `da soli coi bot: ${asked[3]}`);
+  luigi.connected = true;
+  links[4].handlers.onMessage(annas.snapshotFor(luigi.id));
+  answer = true;
+  click("btnLeave");
+  check(links[4].closed && saved() === null && prop("screenHome", "hidden") === false, "confermando «Esci» si resta al tavolo");
+  await reopen();
+  check(links.length === 5, "dopo «Esci» riaprendo l'app si torna al tavolo");
+
+  // Un tavolo di ieri non c'e' piu'; e uno che si chiude davvero si dimentica.
+  localStore.set("trans.room", JSON.stringify(["ABCD", Date.now() - 4 * 3600 * 1000]));
+  await reopen();
+  check(links.length === 5, "si torna a un tavolo di ore fa");
+  localStore.set("trans.room", JSON.stringify(["ABCD", Date.now()]));
+  await reopen();
+  links[5].handlers.onClose({ fatal: true, message: "l'host ha chiuso la stanza" });
+  check(saved() === null && prop("screenHome", "hidden") === false && prop("codeJoin", "value") === "ABCD",
+        "di un tavolo chiuso resta il codice da riaprire");
+
+  window.TRANS_TRANSPORT.create = network;
+  globalThis.confirm = () => true;
+  localStore.clear();
+  for (const [k, v] of before) localStore.set(k, v);
+}
+
 /* ------------------------------------------------- partita contro i bot, offline */
 
 {
@@ -1122,8 +1290,8 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   click("btnBots");
   check(await until(() => prop("screenLobby", "hidden") === false), "«Partita contro i bot» non porta alla lobby");
   check(localStore.get("trans.name") === "Mario", "il nome della home non e' stato usato e ricordato");
-  check(prop("lobbyCode", "hidden") === true && prop("lobbyShare", "hidden") === true,
-        "offline la lobby mostra ancora codice e link d'invito");
+  check(prop("lobbyCode", "hidden") === true && prop("lobbyShare", "hidden") === true && prop("btnLock", "hidden") === true,
+        "offline la lobby mostra ancora codice, link d'invito o blocco degli ingressi");
   check(localStore.get("trans.pid") === pidBefore && historyCalls.length === 0,
         "la partita offline ha salvato un tavolo a cui tornare");
 
@@ -1144,6 +1312,11 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   const free = created.slice(before).filter((s) => s.className === "who" && s.textContent === "Posto libero");
   check(free.length === empty.length, "i posti liberi non dicono «Posto libero»");
 
+  // Un tavolo dice che livelli di bot ha: col server Python l'asso non c'e', e il suo pulsante sparisce.
+  check(levelButtons.map((b) => b.dataset.level).join() === bots.LEVELS.join() && levelButtons.every((b) => b.hidden === false), `livelli dei bot in lobby: ${JSON.stringify(levelButtons)}`);
+  offlineHandlers.onMessage({ ...offlineLink.table.snapshotFor(offlineLink.table.hostId), bot_levels: ["facile", "normale", "esperto"] });
+  check(levelButtons.filter((b) => b.hidden).map((b) => b.dataset.level).join() === "asso", "col server Python compare un livello che non ha");
+
   // Bot e partita si scelgono dalla lobby come sempre; in alto niente codice del tavolo.
   offlineLink.send({ type: "start" });
   check(await until(() => prop("screenGame", "hidden") === false), "la partita offline non parte");
@@ -1151,6 +1324,10 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(prop("chipRoom", "hidden") === false && prop("chipGoal", "hidden") === true, "contro i bot in alto c'e' un obiettivo da missione");
   check(prop("btnChat", "hidden") === true, "contro i soli bot c'e' il pulsante della chat");
 
+  globalThis.confirm = () => false;
+  click("btnLeave");
+  check(prop("screenGame", "hidden") === false, "«Esci» senza conferma butta via la partita");
+  globalThis.confirm = () => true;
   click("btnLeave");
   check(prop("screenHome", "hidden") === false, "«Esci» dalla partita offline non torna alla home");
 }
@@ -1188,6 +1365,7 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
 
   // A partita iniziata il riquadro si chiude da solo.
   offlineLink.send({ type: "add_bot", level: "facile" });
+  table.gameOptions = {}; // il mazziere e' chi gioca, cosi' dichiara prima il bot
   offlineLink.send({ type: "start" });
   check(prop("screenGame", "hidden") === false && prop("specialOverlay", "hidden") === true,
         "a partita iniziata il riquadro delle scelte resta aperto");
@@ -1408,7 +1586,7 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   navigator.clipboard = { writeText: async (text) => { copied.push(text); } };
   click("btnCampShare");
   await sleep(5);
-  const text = D.shareText(today, record().days[today].best, "it");
+  const text = `${D.shareText(today, record().days[today].best, "it")}\nhttps://gioco.example/`; // anche dove si gioca
   check(copied.length === 1 && copied[0] === text && text.startsWith("Dichiaro · "), `testo copiato: ${copied}`);
   check(prop("toast", "textContent") === "Risultato copiato: incollalo dove vuoi.", "copiando non si dice niente");
   check(prop("toast", "className") === "toast", `la copia riuscita ha il colore di un errore: ${prop("toast", "className")}`);
@@ -1546,7 +1724,7 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   const startStats = S.parseStats(localStore.get("trans.stats") || "");
   check(startStats.unlocked.daily_first && prop("toast", "className") !== "toast prize",
         `traguardi dai progressi all'avvio: ${JSON.stringify(startStats.unlocked)} / ${prop("toast", "className")}`);
-  check(prop("btnStats", "hidden") === false && /^\d+\/21$/.test(prop("statsCount", "textContent"))
+  check(prop("btnStats", "hidden") === false && /^\d+\/24$/.test(prop("statsCount", "textContent"))
         && String(prop("btnStats", "attr:aria-label")).startsWith("Statistiche e traguardi: "),
         `il pulsante in home: ${prop("statsCount", "textContent")} / ${prop("btnStats", "attr:aria-label")}`);
 
@@ -1708,11 +1886,14 @@ function renderCampaignAgain() {
 
   // Col server Python il modulo non c'e': niente fascia in home.
   localStore.delete("trans.climb");
+  localStore.delete("trans.stats");
+  delete window.TRANS_CLIMB; // qui l'hanno gia' caricato le statistiche
   await openOnHome();
   check(prop("climbPanel", "hidden") === true, "senza il modulo della scalata la fascia in home c'e' lo stesso");
 
-  climbModule = await import("../js/climb.js"); // mette window.TRANS_CLIMB
+  climbModule = await import("../js/climb.js");
   const C = climbModule;
+  window.TRANS_CLIMB = C;
   await openOnHome();
   check(prop("climbPanel", "hidden") === false, "in home manca la fascia della scalata");
   check(prop("climbNow", "hidden") === true && prop("climbSub", "hidden") === false && text("climbSub").startsWith("Tre vite.") && text("climbCta") === "Gioca",
@@ -1722,7 +1903,7 @@ function renderCampaignAgain() {
   created.length = 0;
   click("btnClimb");
   check(prop("screenClimb", "hidden") === false && prop("screenHome", "hidden") === true, "la fascia non apre la mappa");
-  check(/^Codice [A-Z0-9]{4}$/.test(text("climbCode")), `codice della salita: ${text("climbCode")}`);
+  check(/^Codice [A-Z0-9]{4}$/.test(text("btnClimbCode")), `codice della salita: ${text("btnClimbCode")}`);
   const nodes = created.filter((x) => typeof x.className === "string" && x.className.split(" ")[0] === "camp-mission");
   check(nodes.length === 9 && nodes[0].className.endsWith(" now") && nodes[0].disabled === false && nodes.slice(1).every((x) => x.disabled === true && x.className.endsWith(" locked")),
         `i nove tavoli: ${nodes.map((x) => x.className + (x.disabled ? "!" : ""))}`);
@@ -1801,7 +1982,7 @@ function renderCampaignAgain() {
         `tavolo lasciato: ${JSON.stringify(saved())}`);
   check(prop("climbOffersOverlay", "hidden") === false, "dopo un tavolo lasciato i premi non compaiono");
 
-  // Chiudere l'app a meta' tavolo vale come lasciarlo: all'avvio il tavolo risulta mancato.
+  // Un tavolo cominciato e senza la partita salvata (si e' giocato ad altro): all'avvio risulta mancato.
   localStore.set("trans.climb", JSON.stringify({ ...saved(), phase: "map", offers: [], k: 2, inTable: true, lives: 3 }));
   await openOnHome();
   check(saved().inTable === false && saved().lives === 2 && saved().phase === "offers", `app chiusa a meta' tavolo: ${JSON.stringify(saved())}`);
@@ -1885,9 +2066,12 @@ function renderCampaignAgain() {
   check(prop("climbEndOverlay", "hidden") === false && text("climbEndTitle") === "La Scalata è tua" && text("climbEndLede") === "Hai battuto il Maestro alla mano 2." && text("climbEndTables") === "0 / 8" && text("climbEndCode") === "DUEL",
         `fine vinta: ${text("climbEndTitle")} / ${text("climbEndLede")} / ${text("climbEndTables")}`);
   check(saved().phase === "done" && saved().end.win === true, "la salita vinta non e' finita nel salvataggio");
-  // Una salita finita non si continua: in home la fascia e' di nuovo «nuova».
+  // Si conta una volta sola, e porta il traguardo; in home la fascia non la continua, ma dice che l'hai vinta.
+  const climbStats = () => JSON.parse(localStore.get("trans.stats")).climb;
+  check(JSON.stringify(climbStats()) === '{"played":1,"won":1,"best":0,"lives":1}' && !!JSON.parse(localStore.get("trans.stats")).unlocked.climb_win, `la salita vinta nelle statistiche: ${JSON.stringify(climbStats())}`);
+  check(await until(() => text("toast") === "Traguardo: In cima"), `l'avviso del traguardo: ${text("toast")}`);
   await openOnHome();
-  check(prop("climbNow", "hidden") === true && text("climbCta") === "Gioca", "una salita finita compare come in corso in home");
+  check(text("climbNowText") === "Già vinta" && html("climbNowLives") === "" && text("climbCta") === "Gioca" && climbStats().played === 1, `dopo una salita vinta, in home: ${text("climbNowText")} / ${text("climbCta")}`);
 
   // Persa all'ultima vita: nessuna rivincita.
   const last = { ...C.newRun("LAST"), k: 5, lives: 1, owned: ["serie"], got: { serie: 1 }, log: [{ k: 0, attempt: 0, points: 40, need: 10, pass: true, rescued: false }] };
@@ -1905,7 +2089,35 @@ function renderCampaignAgain() {
   I18N.setLang("it");
   // «Rigioca questa salita»: lo stesso codice; «Nuova salita»: un altro.
   click("btnClimbAgain");
-  check(prop("climbEndOverlay", "hidden") === true && text("climbCode") === "Codice LAST" && text("btnClimbGo") === "Gioca il tavolo 1", `rigioca: ${text("climbCode")} / ${text("btnClimbGo")}`);
+  check(prop("climbEndOverlay", "hidden") === true && text("btnClimbCode") === "Codice LAST" && text("btnClimbGo") === "Gioca il tavolo 1", `rigioca: ${text("btnClimbCode")} / ${text("btnClimbGo")}`);
+  check(JSON.stringify(climbStats()) === '{"played":2,"won":1,"best":1,"lives":1}', `la salita persa nelle statistiche: ${JSON.stringify(climbStats())}`);
+
+  // Il codice di un amico si scrive toccando quello della salita. Uno sbagliato non cambia niente.
+  const asked = [];
+  let typed = null;
+  globalThis.prompt = (message) => { asked.push(message); return typed; };
+  for (typed of [null, "", "ABC", "AB-D", "ABCDE"]) click("btnClimbCode");
+  check(text("btnClimbCode") === "Codice LAST" && saved().code === "LAST" && text("toast") === "Il codice di una salita ha 4 caratteri.", `codici sbagliati: ${text("btnClimbCode")} / ${text("toast")}`);
+  check(asked[0].startsWith("Il codice di questa salita è LAST. ") && !asked[0].includes("finisce qui"), `la domanda del codice: ${asked[0]}`);
+  typed = " k7qp ";
+  click("btnClimbCode");
+  await openOnHome();
+  check(text("climbNowText") === "Tavolo 1 di 8", "la salita col codice di un amico si perde tornando in home");
+  click("btnClimb");
+  check(text("btnClimbCode") === "Codice K7QP" && climbStats().played === 2, `la salita col codice di un amico: ${text("btnClimbCode")}`);
+  // A meta' salita lo dice: quella di adesso finisce, e si conta.
+  localStore.set("trans.climb", JSON.stringify({ ...C.newRun("META"), k: 3, lives: 2, log: [true, false, true].map((pass, k) => ({ k, attempt: 0, points: 40, need: 10, pass, rescued: false })) }));
+  await openOnHome();
+  click("btnClimb");
+  typed = "K7QP";
+  click("btnClimbCode");
+  check(asked.at(-1).startsWith("Il codice di questa salita è META. ") && asked.at(-1).endsWith("La salita di adesso finisce qui.") && text("btnClimbGo") === "Gioca il tavolo 1" && saved().code === "K7QP",
+        `il codice a meta' salita: ${asked.at(-1)} / ${text("btnClimbGo")}`);
+  check(JSON.stringify(climbStats()) === '{"played":3,"won":1,"best":2,"lives":1}', `la salita lasciata nelle statistiche: ${JSON.stringify(climbStats())}`);
+  click("btnClimbHome");
+  click("btnStats");
+  check(html("statsRecords").includes(">2/8<") && html("statsRecords").includes("salite 3, vinte 1"), `la Scalata nelle statistiche: ${html("statsRecords")}`);
+  click("btnCloseStats");
   // Lasciare la salita dopo un duello perso.
   const quit = { ...C.newRun("QUIT"), k: 8, lives: 3, owned: five, got: {} };
   check(await playTo(quit, { k: 8, base: 40, master: 45, lines: [] }), "l'esito non compare (lasciare)");
@@ -1914,18 +2126,223 @@ function renderCampaignAgain() {
   click("btnClimbEndHome");
   check(prop("screenHome", "hidden") === false && prop("climbEndOverlay", "hidden") === true, "«Torna alla home» dalla fine della salita");
 
+  // Mai vinta: in home si legge il record.
+  localStore.delete("trans.climb");
+  localStore.set("trans.stats", JSON.stringify({ v: 1, climb: { played: 1, won: 0, best: 5, lives: 0 } }));
+  await openOnHome();
+  check(prop("climbNow", "hidden") === false && text("climbNowText") === "Record: 5 su 8", `il record in home: ${text("climbNowText")}`);
+
   // Dati rovinati: la home si apre lo stesso, da una salita nuova.
   localStore.set("trans.climb", "{rotto");
+  localStore.delete("trans.stats");
   await openOnHome();
   check(prop("climbNow", "hidden") === true && text("climbCta") === "Gioca", "con il salvataggio rotto la fascia non e' «nuova»");
   localStore.delete("trans.climb");
+}
+
+/* ----------------------------------------------- la partita lasciata a meta' */
+
+{
+  const kept = () => localStore.get("trans.saved") || "";
+  const atTable = () => prop("screenGame", "hidden") === false;
+  const climbNow = () => JSON.parse(localStore.get("trans.climb"));
+  /** Tre mosse, e quello che c'e' sul tavolo: poi openOnHome chiude l'app e la riapre. */
+  const playABit = async (link) => {
+    check(await until(atTable), "la partita non parte");
+    for (let i = 0; i < 3; i++) {
+      bots.act(link.table.game, link.table.game.currentActor());
+      link.table.broadcast();
+    }
+    return JSON.stringify(link.table.snapshotFor(link.table.hostId).game);
+  };
+  const same = (link, seen, what) => check(atTable() && JSON.stringify(link.table.snapshotFor(link.table.hostId).game) === seen, `${what}: riaprendo non c'e' la stessa partita`);
+  globalThis.confirm = () => true;
+  localStore.delete("trans.saved");
+  localStore.set("trans.name", "Mario");
+  loc.hash = "";
+
+  // Contro i bot. La lobby non si salva; la partita si', a ogni mossa; «Esci» la lascia davvero.
+  await openOnHome();
+  click("btnBots");
+  check(await until(() => prop("screenLobby", "hidden") === false) && kept() === "", "si salva anche la lobby");
+  for (const level of ["facile", "esperto"]) offlineLink.send({ type: "add_bot", level });
+  offlineLink.send({ type: "start" });
+  let left = offlineLink;
+  let seen = await playABit(left);
+  created.length = 0;
+  await openOnHome();
+  same(offlineLink, seen, "contro i bot");
+  check(offlineLink !== left && prop("toast", "textContent") === "Riprendi da dove avevi lasciato." && prop("chipRoom", "textContent") === "Contro i bot",
+        `ripresa: ${prop("toast", "textContent")} / ${prop("chipRoom", "textContent")}`);
+  // Uno stato che non si riesce a disegnare non prende il posto di quello buono.
+  const good = kept();
+  const consoleError = console.error;
+  console.error = () => {};
+  bots.act(offlineLink.table.game, offlineLink.table.game.currentActor());
+  const whole = offlineLink.table.snapshotFor(offlineLink.table.hostId);
+  offlineHandlers.onMessage({ ...whole, game: { ...whole.game, round: null } });
+  console.error = consoleError;
+  check(kept() === good && localStore.has("trans.errors"), "si e' salvato uno stato che non si disegna");
+  localStore.delete("trans.errors");
+  click("btnLeave");
+  check(kept() === "" && prop("screenHome", "hidden") === false, "«Esci» non lascia davvero la partita");
+  await openOnHome();
+  check(prop("screenHome", "hidden") === false, "dopo «Esci» riaprendo si torna al tavolo");
+
+  // A partita finita non c'e' niente da riprendere.
+  click("btnSpecialGame");
+  await until(() => prop("screenLobby", "hidden") === false);
+  offlineLink.send({ type: "add_bot", level: "facile" });
+  offlineLink.send({ type: "start" });
+  seen = await playABit(offlineLink);
+  await openOnHome();
+  same(offlineLink, seen, "partita speciale");
+  check(offlineLink.table.special !== null, "la Partita speciale riprende da partita normale");
+  while (!offlineLink.table.game.isOver) {
+    const { game } = offlineLink.table;
+    if (game.phase === "round_over") game.advanceRound();
+    else bots.act(game, game.currentActor());
+  }
+  offlineLink.table.broadcast();
+  check(kept() === "", "si riprende una partita finita");
+  click("btnEndHome");
+
+  // Una missione e la sfida del giorno: si riprende con obiettivo e progressi.
+  created.length = 0; // solo le missioni di questa pagina, non di quelle aperte prima
+  click("btnCampaign");
+  created.filter((x) => typeof x.className === "string" && x.className.startsWith("camp-mission"))[0].onclick();
+  click("btnMissionStart");
+  seen = await playABit(campaignLink);
+  await openOnHome();
+  same(campaignLink, seen, "missione");
+  check(prop("chipGoal", "hidden") === false && campaignHandlers.mission === JSON.parse(kept()).mission, "la missione ripresa ha perso l'obiettivo");
+  click("btnLeave");
+  check(kept() === "" && prop("screenCampaign", "hidden") === false, "«Esci» dalla missione ripresa");
+  click("btnCampHome");
+  click("btnDaily");
+  await until(() => prop("ticketWait", "hidden") === true, 60000);
+  click("btnDailyPlay");
+  seen = await playABit(dailyLink);
+  await openOnHome();
+  same(dailyLink, seen, "sfida del giorno");
+  click("btnLeave");
+  check(kept() === "" && prop("screenDaily", "hidden") === false, "«Esci» dalla sfida ripresa");
+
+  // Scalata: chiudere l'app non costa piu' il tavolo.
+  localStore.set("trans.climb", JSON.stringify({ ...climbModule.newRun("KEEP"), k: 1 }));
+  const startClimb = async () => {
+    await openOnHome();
+    click("btnClimb");
+    click("btnClimbGo");
+    click("btnClimbBriefStart");
+    return playABit(climbLink);
+  };
+  seen = await startClimb();
+  await openOnHome();
+  same(climbLink, seen, "scalata");
+  check(climbNow().inTable === true && climbNow().lives === 3 && climbNow().k === 1, `scalata ripresa: ${JSON.stringify(climbNow())}`);
+  // Da un invito si va dagli amici: il tavolo della scalata aspetta, e si riprende aprendo la Scalata.
+  localStore.delete("trans.name");
+  loc.hash = "#ABCD";
+  loadApp();
+  await sleep(30);
+  check(!atTable() && climbNow().inTable === true && kept() !== "", "aprendo un invito si perde il tavolo della scalata");
+  loc.hash = "";
+  click("btnClimb");
+  check(await until(atTable), "aprendo la Scalata non si riprende il tavolo");
+  same(climbLink, seen, "scalata dopo l'invito");
+  click("btnLeave");
+  check(climbNow().lives === 2 && kept() === "", "«Esci» dalla scalata ripresa non costa il tavolo");
+  localStore.set("trans.name", "Mario");
+
+  // Un salvataggio che non si apre si butta: si riparte dalla home, e la scalata conta il tavolo mancato.
+  localStore.set("trans.climb", JSON.stringify({ ...climbModule.newRun("KEEP"), k: 1 }));
+  await startClimb();
+  const old = JSON.parse(kept());
+  delete old.table.game.history;
+  localStore.set("trans.saved", JSON.stringify(old));
+  await openOnHome();
+  check(prop("screenHome", "hidden") === false && kept() === "" && climbNow().lives === 2 && climbNow().inTable === false, "un salvataggio di un'altra versione blocca l'avvio");
+  check(localStore.has("trans.errors"), "un salvataggio che non si apre non lascia una nota");
+  localStore.delete("trans.errors");
+  localStore.set("trans.saved", "{rotto");
+  await openOnHome();
+  check(prop("screenHome", "hidden") === false, "un salvataggio rovinato blocca l'avvio");
+  for (const key of ["saved", "climb"]) localStore.delete(`trans.${key}`);
+}
+
+/* -------------------------------------------- i progressi su un altro telefono */
+
+{
+  const before = new Map(localStore);
+  const phone = (values) => {
+    localStore.clear();
+    for (const [k, v] of Object.entries(values)) localStore.set("trans." + k, typeof v === "string" ? v : JSON.stringify(v));
+  };
+  const all = () => JSON.stringify([...localStore].sort());
+  const now = (key) => localStore.get("trans." + key);
+  const old = {
+    name: "Niccolò €", campaign: campaignModule.completeProgress(), climb: climbModule.newRun("K7QP"), look: { felt: "blu" },
+    daily: { days: { "2026-12-08": { done: true, stars: [true, false], tries: 2, best: null } }, earned: {} },
+    stats: { v: 1, rounds: 40, hits: 22, unlocked: { first_game: "2026-12-01" }, open: { key: "TAVO|pid-vecchio,pid-amico", mode: "friends", round: 3, seen: 3, bids: 3, missed: false, done: false } },
+  };
+  const secrets = { pid: "pid-vecchio", secret: "segreto-vecchio", room: "TAVO", saved: "tavolo-in-corso", errors: "[]", blocked: '["pid-nemico"]' };
+  phone({ ...old, ...secrets });
+  await openOnHome();
+  let copied = "";
+  navigator.clipboard = { writeText: async (text) => { copied = text; } };
+  click("btnStats");
+  check(prop("btnBackupCopy", "disabled") === true && await until(() => prop("btnBackupCopy", "disabled") === false), "«Copia» si puo' toccare prima che il testo sia pronto, o non lo e' mai");
+  click("btnBackupCopy");
+  await sleep(5);
+  check(/^I miei progressi di Dichiaro, \d+ [a-z]+\. .*\n\nDICHIARO:[A-Za-z0-9+/=]+:$/.test(copied) && String(prop("toast", "textContent")).startsWith("Progressi copiati"), `il testo copiato: ${copied.slice(0, 150)}`);
+  const inside = gunzipSync(Buffer.from(/DICHIARO:(.+):/.exec(copied)[1], "base64")).toString();
+  check(JSON.parse(now("stats")).open.key === old.stats.open.key && !/pid-|segreto|TAVO|tavolo-in-corso/.test(inside), `nel testo ci sono identificativi: ${inside}`);
+  navigator.clipboard = { writeText: async () => { throw new Error("no"); } };
+  click("btnBackupCopy");
+  await sleep(5);
+  check(prop("toast", "textContent") === "Qui non riesco a copiare i progressi.", `copia non riuscita: ${prop("toast", "textContent")}`);
+
+  // Sull'altro telefono: testi sbagliati e «no» non cambiano niente.
+  let pasted = null;
+  let yes = true;
+  let reloads = 0;
+  globalThis.prompt = () => pasted;
+  globalThis.confirm = () => yes;
+  loc.reload = () => { reloads++; };
+  phone({ name: "Altro", special: { specials: {} }, stats: { v: 1, rounds: 3, hits: 1 }, pid: "pid-nuovo", secret: "segreto-nuovo" });
+  await openOnHome();
+  localStore.set("trans.saved", "partita di prima");
+  const untouched = all();
+  const code = (text) => `DICHIARO:${gzipSync(text).toString("base64")}:`;
+  for (pasted of [null, "", "ciao", copied.slice(0, -40), copied.slice(0, -40) + "\nInviato alle 15:03", copied.replace("DICHIARO:", ""), code("null"), code("5"), code('{"stats":5}'), `DICHIARO:${btoa('{"stats":"{}"}')}:`]) {
+    click("btnBackupPaste");
+    await sleep(10);
+    check(all() === untouched && reloads === 0, `un testo sbagliato cambia i progressi: ${String(pasted).slice(-60)}`);
+  }
+  check(prop("toast", "textContent") === "In questo testo non ci sono progressi, o ne manca un pezzo.", `testo sbagliato: ${prop("toast", "textContent")}`);
+  pasted = `[22/12, 15:03] Luigi: ${copied.replace(/.{70}/g, "$&\r\n")}\nInviato da: telefono`;
+  yes = false;
+  click("btnBackupPaste");
+  await sleep(10);
+  check(all() === untouched && reloads === 0, "«Annulla» cambia i progressi");
+  yes = true;
+  click("btnBackupPaste");
+  await until(() => reloads);
+  check(reloads === 1 && now("name") === old.name && ["campaign", "climb", "look", "daily"].every((key) => now(key) === JSON.stringify(old[key])), `progressi ripresi: ${all()}`);
+  const stats = JSON.parse(now("stats"));
+  check(stats.hits === 22 && stats.unlocked.first_game === "2026-12-01" && stats.open === null, `statistiche riprese: ${now("stats")}`);
+  check(now("pid") === "pid-nuovo" && now("secret") === "segreto-nuovo" && !now("saved") && !now("special"), `restano del telefono nuovo: ${all()}`);
+  await openOnHome();
+  check(prop("playerName", "value") === old.name && String(prop("statsCount", "textContent")).endsWith("/24") && prop("climbNowText", "textContent") === "Tavolo 1 di 8", `la home coi progressi ripresi: ${prop("playerName", "value")} / ${prop("climbNowText", "textContent")}`);
+  localStore.clear();
+  for (const [k, v] of before) localStore.set(k, v);
 }
 
 /* ----------------------------------------------------------- mano guidata */
 
 {
   tutorialModule = await import("../js/tutorial.js");
-  const { TRICK_PAUSE } = await import("../js/room.js");
   const saved = new Map(localStore);
   const fresh = () => { localStore.clear(); };
   const welcomeShown = () => prop("tutorialWelcomeOverlay", "hidden") === false;
@@ -1936,7 +2353,7 @@ function renderCampaignAgain() {
   fresh();
   await openOnHome();
   check(welcomeShown(), "al primo avvio manca la proposta della mano guidata");
-  for (const key of ["name", "pid", "stats", "campaign", "daily", "climb", "tutorial"]) {
+  for (const key of ["name", "pid", "stats", "campaign", "daily", "climb", "saved", "tutorial"]) {
     fresh();
     localStore.set("trans." + key, key === "tutorial" || key === "name" || key === "pid" ? "1" : "{}");
     await openOnHome();
@@ -2009,6 +2426,10 @@ function renderCampaignAgain() {
         `conferma: ${lines()}`);
   check(bidButtons()[1].className === "chosen" && bidButtons().every((b) => !String(b.className).includes("coach-target")),
         `al passo «Confermo» il numero resta indicato: ${bidButtons().map((b) => b.className)}`);
+  // «Confermo» compare dov'era il numero: il secondo tocco di un doppio tocco non dichiara.
+  click("btnBidConfirm");
+  check(prop("bidPanel", "hidden") === false, "un doppio tocco su un numero dichiara senza chiedere");
+  await doubleTap();
   click("btnBidConfirm");
   check(prop("bidPanel", "hidden") === true, "dopo «Confermo» il pannello resta");
   check(lines().join() === "Col K♥ una presa è quasi sicura.", `mentre giocano i bot: ${lines()}`);
@@ -2024,7 +2445,7 @@ function renderCampaignAgain() {
   check(kids("trickArea").length === 3, `la presa non resta mentre la si spiega: ${kids("trickArea").length} carte`);
   next();
   check(kids("trickArea").every((el) => String(el.className).includes("collect")), "dopo «Avanti» la presa non vola da chi l'ha vinta");
-  check(await until(() => kids("trickArea").every((el) => !String(el.className).includes("collect")), TRICK_PAUSE), "la presa non sparisce");
+  check(await until(() => kids("trickArea").every((el) => !String(el.className).includes("collect"))), "la presa non sparisce");
 
   check(await atStep("Zia Rosetta apre a picche"), `passo 7: ${lines()}`);
   check(wanted() === "KH" && playable() === "KH" && cards().find((c) => c.card === "4D").cls.includes("blocked"),
@@ -2076,6 +2497,7 @@ function renderCampaignAgain() {
     await atStep("Zia Rosetta dice 1");
     next();
     bidButtons()[1].onclick();
+    await doubleTap();
     click("btnBidConfirm");
     await atStep("Zia Rosetta ha aperto");
     cards().find((c) => c.card === "9C").el.onclick();
@@ -2095,6 +2517,8 @@ function renderCampaignAgain() {
   localStore.clear();
   for (const [k, v] of saved) localStore.set(k, v);
 }
+
+check(!localStore.has("trans.errors"), `errori dell'app durante il test: ${localStore.get("trans.errors")}`);
 
 if (failures.length) {
   console.error(`${failures.length} controlli falliti su ${checks}:`);

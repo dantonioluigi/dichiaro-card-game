@@ -14,6 +14,17 @@ function check(condition, message) {
   if (!condition) failures.push(message);
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Lascia finire quello che e' gia' partito (le code di promesse), senza contare i millisecondi. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+/** Aspetta che succeda, invece di un tempo fisso che su un computer carico non basta. */
+async function until(condition, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > end) return false;
+    await sleep(5);
+  }
+  return true;
+}
 
 /* ------------------------------------------------------------ finto browser */
 
@@ -41,7 +52,7 @@ class FakePeer extends Emitter {
   connect() {
     const conn = new FakeConn();
     FakePeer.lastConn = conn;
-    setTimeout(() => conn.emit("open"), 0);
+    if (!FakePeer.nobody) setTimeout(() => conn.emit("open"), 0);
     return conn;
   }
   destroy() {
@@ -79,29 +90,30 @@ console.warn = (...args) => warnings.push(args.join(" "));
 
 const { PROTOCOL, MESSAGES } = await import("../js/net-p2p.js");
 
-function openHost() {
+async function openHost() {
   const received = [];
   const link = window.TRANS_TRANSPORT.create({
     onOpen: () => link.send({ type: "join", room: null, name: "Luigi", player_id: null, secret: null }),
     onMessage: (m) => received.push(m),
     onClose: () => {},
   });
-  return { link, received, last: (t) => received.findLast((m) => m.type === t) ?? null };
+  const host = { link, received, last: (t) => received.findLast((m) => m.type === t) ?? null };
+  await until(() => host.last("state"));
+  return host;
 }
 
 async function connectGuest(name, extra = {}) {
   const conn = new FakeConn();
   FakePeer.last.emit("connection", conn);
   conn.emit("data", { type: "join", name, proto: PROTOCOL, ...extra });
-  await sleep(5);
+  await settle();
   return conn;
 }
 
 /* ---------------------------------------------------------------- scenari */
 
 {
-  const host = openHost();
-  await sleep(20);
+  const host = await openHost();
   check(host.last("welcome") !== null, "l'host non si e' seduto al suo tavolo");
   check(FakePeer.last.id.startsWith("trans-") && FakePeer.last.id.length === "trans-".length + 4,
         `id del peer inatteso: ${FakePeer.last.id}`);
@@ -114,7 +126,7 @@ async function connectGuest(name, extra = {}) {
   const anna = await connectGuest("Anna");
   check(anna.last("welcome") !== null && anna.last("welcome").secret, "l'ospite non ha ricevuto benvenuto e segreto");
   for (let i = 0; i < 12; i++) anna.emit("data", { type: "chat", say: "ciao" });
-  await sleep(10);
+  await settle();
   check(!anna.closed, "un ospite che manda 12 frasi e' stato escluso");
   check(host.last("state").chat.filter((m) => m.say === "ciao").length === 1,
         "12 frasi di fila sono passate tutte: manca la frase al secondo");
@@ -125,16 +137,16 @@ async function connectGuest(name, extra = {}) {
         "Bob ha preso il posto dell'host con il solo id pubblico");
   check(bob.last("state")?.is_host === false, "Bob e' diventato host via rete");
   bob.emit("data", { type: "add_bot", level: "facile" });
-  await sleep(10);
+  await settle();
   check(bob.last("error")?.message.includes("solo chi ha creato"), "Bob ha potuto aggiungere un bot");
   const heard = host.received.length;
   anna.emit("data", { type: "chat", say: "pensare" });
-  await sleep(10);
+  await settle();
   check(host.received.length > heard, "l'host vero ha smesso di ricevere gli stati");
 
   // Il secondo join sulla stessa connessione non crea un posto fantasma.
   anna.emit("data", { type: "join", name: "Fantasma" });
-  await sleep(10);
+  await settle();
   check(anna.last("error")?.message.includes("gia' al tavolo"), "un secondo join e' stato accettato");
 
   // Un'inondazione chiude la connessione, e il posto passa a un bot.
@@ -144,7 +156,7 @@ async function connectGuest(name, extra = {}) {
   check(warnings.some((w) => w.includes("troppi messaggi")), "manca l'avviso di esclusione per frequenza");
   const before = flood.sent.length;
   flood.emit("data", { type: "chat", say: "ciao" });
-  await sleep(10);
+  await settle();
   check(flood.sent.length === before, "una connessione esclusa ha ricevuto risposte");
 
   // Un messaggio enorme chiude la connessione.
@@ -158,7 +170,7 @@ async function connectGuest(name, extra = {}) {
   anna.emit("data", 42);
   anna.emit("data", null);
   anna.emit("data", { type: 5 });
-  await sleep(10);
+  await settle();
   check(!anna.closed, "messaggi senza forma hanno chiuso una connessione che si comporta bene");
 
   host.link.close();
@@ -167,8 +179,7 @@ async function connectGuest(name, extra = {}) {
 {
   // Versioni diverse al tavolo: chi non parla lo stesso "protocollo" viene
   // rifiutato con il motivo, senza sedersi, e smette di essere ascoltato.
-  const host = openHost();
-  await sleep(20);
+  const host = await openHost();
   const seated = () => host.last("state").seats.length;
   const before = seated();
 
@@ -188,7 +199,7 @@ async function connectGuest(name, extra = {}) {
   const heard = host.received.length;
   old.emit("data", { type: "chat", say: "ciao" });
   old.emit("data", { type: "join", name: "Vecchio", proto: PROTOCOL });
-  await sleep(10);
+  await settle();
   check(host.received.length === heard && old.last("welcome") === null && old.sent.length === 1,
         "un ospite rifiutato ha continuato a essere ascoltato");
 
@@ -212,15 +223,14 @@ async function connectGuest(name, extra = {}) {
 {
   // L'host esclude un ospite: l'ospite riceve il motivo, definitivo, non viene piu'
   // ascoltato e, lasciato il tempo al motivo di arrivare, il collegamento si chiude.
-  const host = openHost();
-  await sleep(20);
+  const host = await openHost();
   const anna = await connectGuest("Anna");
   const annaId = anna.last("welcome").player_id;
   anna.emit("data", { type: "chat", say: "ops" });
-  await sleep(10);
+  await settle();
   check(host.last("state").chat.some((m) => m.id === annaId), "la frase dell'ospite non e' arrivata all'host");
   host.link.send({ type: "remove_player", player_id: annaId });
-  await sleep(10);
+  await settle();
   check(anna.last("error")?.fatal === true && anna.last("error")?.message === "chi ha creato il tavolo ti ha escluso",
         "l'ospite escluso non ha ricevuto il motivo, definitivo");
   check(!anna.closed, "l'ospite escluso e' stato chiuso prima che il motivo potesse arrivare");
@@ -228,27 +238,31 @@ async function connectGuest(name, extra = {}) {
         "dopo l'esclusione l'host vede ancora l'ospite o i suoi messaggi");
   await sleep(1050);
   anna.emit("data", { type: "chat", say: "ciao" });
-  await sleep(10);
+  await settle();
   check(host.last("state").chat.length === 0, "l'ospite escluso continua a scrivere in chat");
-  await sleep(1600);
-  check(anna.closed, "l'ospite escluso resta collegato");
+  check(await until(() => anna.closed), "l'ospite escluso resta collegato");
   host.link.close();
 }
 
 {
   // Dal lato dell'ospite: la versione parte nel "join", e un host che non la
   // dichiara (fino alla rc6) o che ci rifiuta chiude la partita col suo motivo.
-  const join = async () => {
+  let link = null;
+  const join = async (lostAt = 0) => {
     const out = { received: [], closed: null };
-    const link = window.TRANS_TRANSPORT.create({
+    FakePeer.lastConn = null;
+    if (link) link.close(); // se no il suo battito tiene vivo il processo
+    link = window.TRANS_TRANSPORT.create({
       room: "ABCD",
+      lostAt,
       onOpen: () => link.send({ type: "join", room: "ABCD", name: "Anna", player_id: null, secret: null }),
       onMessage: (m) => out.received.push(m),
       onClose: (reason) => { out.closed = reason; },
     });
-    await sleep(20);
+    await until(() => FakePeer.lastConn && (FakePeer.nobody || FakePeer.lastConn.sent.length));
     out.conn = FakePeer.lastConn;
-    out.hears = async (msg) => { out.conn.emit("data", msg); await sleep(10); };
+    out.peer = FakePeer.last;
+    out.hears = async (msg) => { out.conn.emit("data", msg); await settle(); };
     return out;
   };
   const welcome = { type: "welcome", room: "ABCD", player_id: "p1", secret: "s", name: "Anna" };
@@ -273,12 +287,93 @@ async function connectGuest(name, extra = {}) {
   await guest.hears({ type: "error", message: MESSAGES.guestOutdated, fatal: true });
   check(guest.closed?.fatal === true && guest.closed.message === MESSAGES.guestOutdated,
         "il rifiuto dell'host non e' arrivato come motivo della chiusura");
+
+  // Cade la rete a partita in corso (PeerJS manda prima l'errore, poi la chiusura): il
+  // posto e' tenuto dal segreto, quindi la chiusura non e' definitiva e l'app riprova.
+  guest = await join();
+  await guest.hears({ ...welcome, proto: PROTOCOL });
+  guest.conn.emit("error", new Error("Negotiation of connection failed"));
+  guest.conn.close();
+  check(guest.closed?.fatal === false && guest.closed.message === MESSAGES.hostLost,
+        `rete caduta: ${JSON.stringify(guest.closed)}`);
+  check(guest.peer.destroyed === true, "il collegamento caduto resta aperto accanto a quello nuovo");
+  // Se invece e' l'host ad andarsene, il tavolo non c'e' piu': inutile riprovare.
+  guest = await join();
+  await guest.hears({ ...welcome, proto: PROTOCOL });
+  guest.conn.close();
+  check(guest.closed?.fatal === true && guest.closed.message === MESSAGES.hostClosed,
+        `host che chiude: ${JSON.stringify(guest.closed)}`);
+
+  // Un tentativo di rientro che non riesce (l'host dorme, il broker non lo trova) si
+  // ripete per due minuti; un primo ingresso no, e nemmeno un rifiuto dell'host.
+  const gone = { type: "peer-unavailable" };
+  const tries = [[0, true, "nessuna stanza aperta con il codice ABCD"], [Date.now() - 60_000, false, MESSAGES.hostLost],
+    [Date.now() - 121_000, true, MESSAGES.hostLost]];
+  FakePeer.nobody = true; // il broker non trova nessuno: il collegamento non si apre
+  for (const [lostAt, fatal, message] of tries) {
+    guest = await join(lostAt);
+    guest.peer.emit("error", gone);
+    check(guest.closed?.fatal === fatal && guest.closed.message === message,
+          `tavolo introvabile, perso da ${lostAt ? Math.round((Date.now() - lostAt) / 1000) + " s" : "mai"}: ${JSON.stringify(guest.closed)}`);
+  }
+  FakePeer.nobody = false;
+  guest = await join(Date.now() - 1000);
+  await guest.hears({ type: "error", message: "chi ha creato il tavolo ti ha escluso", fatal: true });
+  check(guest.closed?.fatal === true, "chi e' stato escluso riprova a rientrare");
+  link.close();
+}
+
+{
+  // Chi rientra apre un collegamento nuovo: quello vecchio, che cade dopo, non deve
+  // alzarlo dal posto ripreso.
+  const host = await openHost();
+  const anna = await connectGuest("Anna");
+  const { player_id, secret } = anna.last("welcome");
+  host.link.send({ type: "start" });
+  const back = await connectGuest("Anna", { player_id, secret });
+  check(back.last("welcome")?.player_id === player_id, "chi rientra col segreto non ritrova il suo posto");
+  const row = () => host.last("state").game.players.find((p) => p.id === player_id);
+  anna.emit("error", new Error("ICE failed"));
+  anna.close();
+  await settle();
+  check(row()?.connected === true && row().auto === false, "il collegamento vecchio, cadendo, ha alzato dal posto chi era rientrato");
+  back.close();
+  await settle();
+  check(row()?.connected === false && row().auto === true, "chi se ne va davvero resta al posto suo");
+  host.link.close();
+}
+
+{
+  // Il telefono di chi ospita dorme (app in background): al risveglio il silenzio degli
+  // ospiti non e' colpa loro. Chi tace davvero, invece, passa al bot.
+  const realInterval = globalThis.setInterval;
+  const realNow = Date.now;
+  let sweep = null;
+  let clock = realNow();
+  globalThis.setInterval = (fn) => { sweep = fn; return 0; };
+  const host = await openHost();
+  globalThis.setInterval = realInterval;
+  const anna = await connectGuest("Anna");
+  host.link.send({ type: "start" });
+  Date.now = () => clock;
+  const away = () => host.last("state").game.players[1].connected === false;
+  const pass = (seconds) => { clock += seconds * 1000; sweep(); };
+  pass(0);
+  pass(300);
+  check(!away(), "al risveglio dell'host gli ospiti sono dati per usciti");
+  for (let i = 0; i < 3; i++) pass(10);
+  check(!away(), "dopo il risveglio gli ospiti non hanno mezzo minuto per farsi sentire");
+  pass(10);
+  check(away(), "un ospite muto da piu' di mezzo minuto resta al tavolo");
+  anna.emit("data", { type: "ping" });
+  check(!away(), "chi torna a farsi sentire non riprende il posto");
+  Date.now = realNow;
+  host.link.close();
 }
 
 {
   // Troppe connessioni: oltre il tetto si chiude subito, senza seduta.
-  const host = openHost();
-  await sleep(20);
+  const host = await openHost();
   const conns = [];
   for (let i = 0; i < 16; i++) {
     const conn = new FakeConn();
@@ -292,8 +387,7 @@ async function connectGuest(name, extra = {}) {
 
 {
   // Un host che chiude il tavolo non lascia timer: il processo puo' finire.
-  const host = openHost();
-  await sleep(20);
+  const host = await openHost();
   host.link.close();
   check(FakePeer.last.destroyed === true, "chiudendo il tavolo il peer non e' stato distrutto");
 }

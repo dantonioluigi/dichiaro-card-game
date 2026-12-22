@@ -234,7 +234,6 @@
     <div class="camp-chapters">
       <section class="camp-chapter">
         <div class="camp-chapter-head">
-          <span class="eyebrow" id="climbCode"></span>
           <h3 id="climbZone"></h3>
           <p class="hint" id="climbHint"></p>
         </div>
@@ -251,7 +250,10 @@
         <div class="slots" id="climbAction"></div>
       </div>
     </div>
-    <div class="climb-go"><button class="primary" id="btnClimbGo" type="button"></button></div>
+    <div class="climb-go">
+      <button class="primary" id="btnClimbGo" type="button"></button>
+      <button class="ghost" id="btnClimbCode" type="button"></button>
+    </div>
   </section>
 
   <!-- ------------------------------------------------- SFIDA DEL GIORNO -->
@@ -326,8 +328,11 @@
        e "Inizia la partita" resta sempre a vista. -->
   <section id="screenLobby" class="screen lobby" hidden>
     <div class="panel wide lobby-panel">
-      <h2><span data-i18n="lobby.table">Tavolo</span> <span class="code-badge" id="lobbyCode">----</span></h2>
-      <p class="hint" id="lobbyShare"><span data-i18n="lobby.share">Condividi il codice, oppure</span> <button class="linklike" id="btnCopyLink" type="button" data-i18n="lobby.copy">copia il link d'invito</button>.</p>
+      <div class="lobby-head">
+        <h2><span data-i18n="lobby.table">Tavolo</span> <span class="code-badge" id="lobbyCode">----</span></h2>
+        <button class="ghost compact" id="btnLock" type="button" hidden></button>
+      </div>
+      <p class="hint" id="lobbyShare"><span id="lobbyOpen"><span data-i18n="lobby.share">Condividi il codice, oppure</span> <button class="linklike" id="btnCopyLink" type="button" data-i18n="lobby.copy">copia il link d'invito</button>.</span><span id="lobbyLocked" data-i18n="lobby.locked" hidden>Ingressi bloccati: col codice non entra più nessuno.</span></p>
 
       <div class="lobby-body">
         <div class="lobby-seats">
@@ -342,6 +347,7 @@
               <button class="ghost add" data-level="facile" type="button" data-i18n="level.facile">facile</button>
               <button class="ghost add" data-level="normale" type="button" data-i18n="level.normale">normale</button>
               <button class="ghost add" data-level="esperto" type="button" data-i18n="level.esperto">esperto</button>
+              <button class="ghost add" data-level="asso" type="button" data-i18n="level.asso">asso</button>
             </div>
           </div>
 
@@ -709,9 +715,14 @@
       <div class="stat-grid" id="statsModes"></div>
       <h3 class="eyebrow" data-i18n="stats.bids">Dichiarazioni</h3>
       <div class="stat-grid" id="statsBids"></div>
-      <h3 class="eyebrow" data-i18n="stats.records">Record, campagna e sfida</h3>
+      <h3 class="eyebrow" data-i18n="stats.records">Record, campagna, sfida e Scalata</h3>
       <div class="stat-grid" id="statsRecords"></div>
       <p class="dialog-sub stats-note" data-i18n="stats.note">Contati solo su questo dispositivo, dalle partite che vedi fino alla fine.</p>
+      <p class="dialog-sub stats-note" data-i18n="backup.hint">Cambi telefono? Copia qui i progressi e incollali sull'altro.</p>
+      <div class="btn-row">
+        <button class="ghost" id="btnBackupCopy" type="button" data-i18n="backup.copy">Copia i progressi</button>
+        <button class="ghost" id="btnBackupPaste" type="button" data-i18n="backup.paste">Incolla i progressi</button>
+      </div>
     </div>
     <div class="stats-panel" id="statsAchievements" role="tabpanel" aria-labelledby="tabAchievements" hidden>
       <div id="achList"></div>
@@ -909,6 +920,7 @@
         <li><b>Dichiarazioni coperte</b> — quelle degli altri si scoprono a fine round, e chi chiude il giro dichiara quello che vuole.</li>
       </ul>
     </div>
+    <p class="hint"><button class="linklike" id="btnProblem" type="button" data-i18n="problem.open">Qualcosa non va? Scrivi allo sviluppatore</button></p>
     <button class="primary" id="btnCloseRules" type="button" data-i18n="rules.close">Chiudi</button>
   </div>
 </div>

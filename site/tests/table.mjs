@@ -12,8 +12,15 @@ import {
   BOT_NAMES, BOT_PLAY_DELAY, TRICK_PAUSE,
   Table, cleanName, handleClientMessage, localTable, newPlayerId, newRoomCode, newSecret, silentSessions,
 } from "../js/room.js";
+import * as bots from "../js/bots.js";
+import { Game } from "../js/engine.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function until(condition, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!condition() && Date.now() < end) await sleep(20);
+  return condition();
+}
 
 let checks = 0;
 const failures = [];
@@ -513,6 +520,7 @@ function makeSession(table, name, playerId = null, secret = null) {
 
   link.send({ type: "add_bot", level: "facile" });
   link.send({ type: "add_bot", level: "facile" });
+  link.table.gameOptions = {}; // il mazziere e' il primo posto, cosi' apre un bot
   // Nel gioco vero i messaggi arrivano in momenti diversi; qui, mandati tutti
   // di fila, pump() scarterebbe la chiamata dopo "start" e i bot non partirebbero.
   await sleep(20);
@@ -638,6 +646,183 @@ function makeSession(table, name, playerId = null, secret = null) {
         "un giocatore senza premi ha un titolo o un tavolo colorato");
 }
 
+/* ----------------------------------------------- chi da' le carte per primo */
+
+{
+  // Si estrae, a ogni partita: se fosse sempre il primo posto, darebbe lui le carte anche nel
+  // round da una, a ogni rivincita. Le partite composte (campagna...) contano sul primo posto.
+  const dealers = (gameOptions) => {
+    const seen = new Set();
+    for (let i = 0; i < 60; i++) {
+      const table = new Table(newRoomCode());
+      const host = table.join(null, "Luigi", () => {});
+      for (let b = 0; b < 3; b++) table.addBot(host.id, "facile");
+      table.gameOptions = gameOptions;
+      table.start(host.id);
+      seen.add(table.game.dealer);
+    }
+    return [...seen].sort().join();
+  };
+  check(dealers(null) === "0,1,2,3", `in 60 partite libere hanno dato le carte per primi i posti ${dealers(null)}`);
+  check(dealers({}) === "0", `nelle partite composte hanno dato le carte per primi i posti ${dealers({})}`);
+}
+
+/* ------------------------------------------------- un bot che si rompe */
+
+{
+  // La partita non si ferma: il bot fa la prima mossa legale, e l'errore si annota.
+  const table = new Table(newRoomCode());
+  const host = makeSession(table, "Luigi");
+  host.join();
+  table.addBot(host.id, "facile");
+  table.gameOptions = {}; // il mazziere e' Luigi: dichiara prima il bot
+  table.botRandom = () => { throw new Error("bot rotto"); };
+  const reported = [];
+  globalThis.reportError = (err) => reported.push(err.message);
+  host.send({ type: "start" });
+  const deadline = Date.now() + 4000;
+  while (table.game.players[1].bid === null && Date.now() < deadline) await sleep(20);
+  check(table.game.players[1].bid === 0 && host.last("state").game.legal_bids.length > 0,
+        `col bot rotto la partita si ferma: ${table.game.players[1].bid}`);
+  check(reported.join() === "bot rotto", `l'errore del bot non si annota: ${reported}`);
+  delete globalThis.reportError;
+  table.stop();
+
+  // La prima mossa legale lo e' davvero: chi chiude il giro, il seme da seguire, il Matto.
+  const game = new Game([{ id: "a", name: "A" }, { id: "b", name: "B" }], {
+    schedule: [[2, "normal"]], specials: { M: 1 }, dealFn: () => [["2H", "*M1"], ["3S", "4H"]],
+  });
+  bots.playAnything(game, 1);
+  game.players[1].bid = 2; // a chi chiude il giro resta vietato lo 0
+  bots.playAnything(game, 0);
+  check(game.players[0].bid === 1, `chi chiude il giro ha dichiarato ${game.players[0].bid}`);
+  game.playCard("b", "4H");
+  bots.playAnything(game, 0);
+  check(game.history[0].plays[1].card === "2H", "la mossa di riserva non risponde al seme");
+  bots.playAnything(game, 1);
+  bots.playAnything(game, 0);
+  check(game.phase === "round_over" && game.history[1].plays[1].as === "F", `le mosse di riserva non chiudono il round: ${game.phase}`);
+}
+
+/* ------------------------------------------- chi e' collegato ma non gioca */
+
+{
+  // I timer lunghi non si aspettano: si fermano qui e si fanno scattare a mano.
+  const realSet = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  let waits = [];
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    if (!(ms >= 10000)) return realSet(fn, ms, ...rest);
+    waits.push({ fn, ms });
+    return waits.at(-1);
+  };
+  globalThis.clearTimeout = (timer) => {
+    if (waits.includes(timer)) waits = waits.filter((w) => w !== timer);
+    else realClear(timer);
+  };
+  const ring = () => waits.splice(0).forEach((w) => w.fn());
+
+  const table = new Table(newRoomCode());
+  const luigi = makeSession(table, "Luigi");
+  const anna = makeSession(table, "Anna");
+  luigi.join();
+  anna.join();
+  table.gameOptions = {}; // il mazziere e' Luigi: dichiara prima Anna
+  luigi.send({ type: "start" });
+  await sleep(5);
+  check(waits.length === 1 && waits[0].ms === 90000, `quanto si aspetta Anna: ${waits.map((w) => w.ms)}`);
+  // Una frase in chat non fa ripartire l'attesa da capo.
+  const first = waits[0];
+  luigi.send({ type: "chat", say: "ciao" });
+  await sleep(5);
+  check(waits.length === 1 && waits[0] === first, "una frase in chat fa ripartire l'attesa");
+
+  ring();
+  await sleep(5);
+  const idleLines = () => table.game.log.filter((l) => l === "Anna non risponde: gioca un bot finche' non torna.").length;
+  check(table.game.players[1].bid !== null && idleLines() === 1, "dopo un minuto e mezzo il bot non dichiara per Anna");
+  check(table.seats[1].connected && !table.seats[1].isBot, "chi tarda perde il posto");
+
+  // Tocca a Luigi, che gioca: per lui l'attesa e' quella lunga. Al turno dopo di Anna, corta e senza ripeterlo.
+  luigi.send({ type: "bid", value: luigi.last("state").game.legal_bids[0] });
+  await sleep(5);
+  check(waits.length === 1 && waits[0].ms === 10000, `ai turni dopo si aspetta: ${waits.map((w) => w.ms)}`);
+  ring();
+  await sleep(5);
+  check(table.game.currentTrick.length === 1 && idleLines() === 1, "al turno dopo il bot non gioca per Anna, o lo ridice");
+  check(waits.length === 1 && waits[0].ms === 90000, `Luigi e' svelto, ma si aspetta: ${waits.map((w) => w.ms)}`);
+
+  // Anna torna e gioca: da li' in poi si aspetta di nuovo quanto prima.
+  luigi.send({ type: "play", card: luigi.last("state").game.legal_cards[0] });
+  await sleep(5);
+  if (table.game.currentActor() === 0) luigi.send({ type: "play", card: luigi.last("state").game.legal_cards[0] });
+  anna.send({ type: "play", card: anna.last("state").game.legal_cards[0] });
+  await sleep(5);
+  check(table.seats[1].idle === false, "chi torna a giocare resta segnato come assente");
+
+  // Rimasto solo coi bot (o con chi e' uscito), chi gioca ci pensa quanto vuole.
+  table.leave(anna.id);
+  table.pump();
+  await until(() => table.game.currentActor() === 0 || table.game.phase === "round_over");
+  await sleep(5);
+  check(waits.every((w) => w.ms === 12000), `da soli si aspetta: ${waits.map((w) => w.ms)}`);
+  table.stop();
+  check(waits.length === 0, "chiuso il tavolo restano timer in giro");
+  const two = new Table(newRoomCode());
+  const host = two.join(null, "Luigi", () => {});
+  two.join(null, "Anna", () => {});
+  two.start(host.id);
+  two.pump();
+  check(waits.length === 1, "il secondo tavolo non aspetta nessuno");
+  two.stop();
+  check(waits.length === 0, "chiuso il tavolo si aspetta ancora la mossa di qualcuno");
+  globalThis.setTimeout = realSet;
+  globalThis.clearTimeout = realClear;
+}
+
+/* ------------------------------------------------------- ingressi bloccati */
+
+{
+  const table = new Table(newRoomCode());
+  const luigi = makeSession(table, "Luigi");
+  const anna = makeSession(table, "Anna");
+  luigi.join();
+  anna.join();
+  anna.send({ type: "set_locked", on: true });
+  check(table.locked === false && anna.errors().length === 1, "un ospite ha bloccato gli ingressi");
+  luigi.send({ type: "set_locked", on: "si'" });
+  check(table.locked === false, "un valore che non e' true ha bloccato gli ingressi");
+  luigi.send({ type: "set_locked", on: true });
+  check(luigi.last("state").locked === true && anna.last("state").locked === true, "gli ingressi bloccati non si vedono");
+
+  const late = makeSession(table, "Marco");
+  late.join();
+  check(late.id === null && late.errors()[0]?.message === "chi ha creato il tavolo ha bloccato gli ingressi",
+        `a ingressi bloccati Marco e' entrato: ${JSON.stringify(late.errors())}`);
+  luigi.send({ type: "set_locked", on: false });
+
+  // Un'esclusione li blocca: chi e' stato escluso torna senza il suo id, da sconosciuto.
+  luigi.send({ type: "remove_player", player_id: anna.id });
+  const again = makeSession(table, "Anna");
+  again.join();
+  check(table.locked === true && again.id === null, "chi e' stato escluso rientra buttando il suo id");
+
+  // Chi ha gia' un posto ci rientra, anche a partita iniziata.
+  luigi.send({ type: "set_locked", on: false });
+  const bea = makeSession(table, "Bea");
+  bea.join();
+  luigi.send({ type: "set_locked", on: true });
+  luigi.send({ type: "start" });
+  table.leave(bea.id);
+  const back = makeSession(table, "Bea", bea.id, bea.secret);
+  back.join();
+  check(back.id === bea.id, "a ingressi bloccati chi ha gia' un posto non ci rientra");
+  const stranger = makeSession(table, "Ugo");
+  stranger.join();
+  check(stranger.id === null, "a partita iniziata gli ingressi bloccati non valgono");
+  table.stop();
+}
+
 /* ----------------------------- i bot muovono anche se tutto parte in un colpo */
 
 {
@@ -648,6 +833,7 @@ function makeSession(table, name, playerId = null, secret = null) {
   const host = makeSession(table, "Luigi");
   host.join();                       // dentro c'e' gia' un pump, a tavolo vuoto
   table.addBot(host.id, "facile");
+  table.gameOptions = {};            // come in campagna: il mazziere e' il primo posto
   table.start(host.id);              // dichiara per primo chi siede dopo il mazziere: il bot
   table.broadcast();
   table.pump();
@@ -728,3 +914,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`✓ arbitro peer-to-peer — ${checks} controlli superati`);
+process.exit(0); // i tavoli lasciati a meta' aspettano ancora i loro giocatori

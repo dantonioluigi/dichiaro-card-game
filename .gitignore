@@ -20,6 +20,9 @@ site/dist/
 
 site/dist-app/
 
+# partite simulate per tarare la Scalata (site/tools/climb-sim.mjs): si rifanno
+site/tools/.cache-climb/
+
 # progetto Android generato da "cap add android" (vedi app/)
 app/node_modules/
 app/android/

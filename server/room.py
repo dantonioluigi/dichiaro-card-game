@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import logging
 import random
 import re
 import secrets
@@ -14,14 +15,18 @@ from dataclasses import dataclass, field
 
 from trans import bots
 from trans.cards import Card
-from trans.engine import MAX_PLAYERS, MIN_PLAYERS, Game, IllegalMove, Phase, Player
+from trans.engine import MAX_PLAYERS, MIN_PLAYERS, Game, Phase, Player
 from trans.rules import GameMode
+
+log = logging.getLogger("trans.room")
 
 #: Pause che rendono leggibile la partita: i bot non devono giocare a raffica.
 BOT_BID_DELAY = 0.55
 BOT_PLAY_DELAY = 0.75
 TRICK_PAUSE = 1.4
 AUTO_ADVANCE_AFTER = 12.0
+IDLE_AFTER = 90.0  # quanto si aspetta chi e' collegato e non gioca...
+IDLE_AGAIN = 10.0  # ...e quanto ai turni dopo, finche' non torna a giocare
 
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # niente I/O/0/1
 
@@ -55,6 +60,11 @@ def new_player_id() -> str:
 def new_secret() -> str:
     """Il segreto di rientro: lo riceve solo chi si siede, e non compare in nessuno stato."""
     return secrets.token_urlsafe(16)
+
+
+def turn_of(game: Game) -> tuple:
+    """Che turno e': cambia a ogni mossa."""
+    return game.round_index, len(game.played_cards), sum(p.bid is not None for p in game.players)
 
 
 def normalize_code(code: object) -> str | None:
@@ -146,6 +156,7 @@ class Seat:
     socket: object | None = field(default=None, repr=False)
     secret: str | None = field(default=None, repr=False)
     look: dict = field(default_factory=dict)
+    idle: bool = False  # non rispondeva: ai suoi turni si aspetta meno, finche' non gioca
 
     @property
     def plays_itself(self) -> bool:
@@ -176,11 +187,15 @@ class Room:
         # Quando ha parlato l'ultima volta ogni posto: le nuvolette non vanno a raffica.
         self._last_chat: dict[str, float] = {}
         self.banned: set[str] = set()  # id di chi l'host ha escluso: non rientra
+        # L'id sta nel telefono di chi entra: chi e' stato escluso puo' buttarlo e
+        # ripresentarsi come nuovo. Per questo un'esclusione blocca anche gli ingressi.
+        self.locked = False
         self.rng = random.Random()
         self.created_at = time.time()
         self._lock = asyncio.Lock()
         self._pump_task: asyncio.Task | None = None
         self._advance_task: asyncio.Task | None = None
+        self._idle: tuple | None = None  # (partita, turno, task): di chi si sta aspettando la mossa
 
     # ------------------------------------------------------------- anagrafica
 
@@ -251,6 +266,8 @@ class Room:
             seat.socket = socket
             if was_away and self.game is not None:
                 self.game._log(f"{seat.name} rientra al tavolo.")
+        elif self.locked:
+            raise RoomError("chi ha creato il tavolo ha bloccato gli ingressi")
         elif self.started:
             seat = self._take_over_seat(name, socket)
             if seat is None:
@@ -269,6 +286,7 @@ class Room:
             self.seats.append(seat)
         # I premi della campagna che ha scelto di mostrare: solo id noti.
         seat.look = clean_look(look)
+        seat.idle = False
         self._promote_host()
         return seat
 
@@ -301,10 +319,14 @@ class Room:
             self.game._log(f"{seat.name} prende il posto di {was}.")
         return seat
 
-    def leave(self, player_id: str) -> None:
-        """Chi esce a partita iniziata non la blocca: al suo posto gioca un bot."""
+    def leave(self, player_id: str, socket=None) -> None:
+        """Chi esce a partita iniziata non la blocca: al suo posto gioca un bot.
+
+        ``socket`` e' il collegamento che cade. Chi rientra ne apre uno nuovo, e quello
+        di prima puo' cadere anche dopo: non deve alzarlo dal posto ripreso.
+        """
         seat = self.seat_by_id(player_id)
-        if seat is None:
+        if seat is None or (socket is not None and seat.socket is not socket):
             return
         was_here = seat.connected
         seat.connected = False
@@ -352,6 +374,7 @@ class Room:
         """
         old_id, socket = seat.id, seat.socket
         self.banned.add(old_id)
+        self.locked = True
         self.chat = [m for m in self.chat if m.get("id") != old_id]
         if not self.started:
             self.seats = [s for s in self.seats if s.id != old_id]
@@ -372,6 +395,11 @@ class Room:
             self.game._log(f"{seat.name} gioca al posto di chi e' stato escluso.")
         self._promote_host()
         return socket
+
+    def set_locked(self, requester: str, locked: bool) -> None:
+        """A ingressi bloccati non si siede nessuno di nuovo; chi ha gia' un posto ci rientra."""
+        self._require_host(requester)
+        self.locked = locked
 
     def set_mode(self, requester: str, mode: str) -> None:
         self._require_host(requester)
@@ -397,11 +425,15 @@ class Room:
         players = [
             Player(id=s.id, name=s.name, is_bot=s.is_bot, bot_level=s.bot_level) for s in self.seats
         ]
-        self.game = Game(players, mode=self.mode, seed=random.randrange(1 << 30))
+        # Il primo mazziere si estrae: decide chi da' le carte anche nel round da una, dove
+        # a chi chiude il giro riesce la meta' delle volte.
+        dealer = random.randrange(len(players))
+        self.game = Game(players, mode=self.mode, dealer=dealer, seed=random.randrange(1 << 30))
 
     def back_to_lobby(self, requester: str) -> None:
         self._require_host(requester)
         self._cancel_auto_advance()
+        self._cancel_idle()
         self.game = None
         self.seats = [s for s in self.seats if s.is_bot or s.connected]
         self._promote_host()
@@ -422,10 +454,12 @@ class Room:
     def bid(self, player_id: str, value: int) -> None:
         game = self._require_game()
         game.place_bid(player_id, int(value))
+        self.seat_by_id(player_id).idle = False
 
     def play(self, player_id: str, code: str) -> None:
         game = self._require_game()
         game.play_card(player_id, Card.from_code(code))
+        self.seat_by_id(player_id).idle = False
 
     def next_round(self, player_id: str) -> None:
         game = self._require_game()
@@ -470,6 +504,7 @@ class Room:
             "min_players": MIN_PLAYERS,
             "max_players": MAX_PLAYERS,
             "bot_levels": list(bots.LEVELS),
+            "locked": self.locked,
             # Il tavolo e' di chi lo crea: si vede col colore che ha scelto lui.
             "felt": (host.look.get("felt") if (host := self.seat_by_id(self.host_id)) else None),
         }
@@ -542,7 +577,10 @@ class Room:
                 continue
 
             actor = game.current_actor()
-            if actor is None or not self.seats[actor].plays_itself:
+            if actor is None:
+                return
+            if not self.seats[actor].plays_itself:
+                self._watch_idle(game, actor)
                 return
 
             # Presa appena chiusa da un umano: il bot che apre la prossima aspetta
@@ -565,10 +603,7 @@ class Room:
                 actor = game.current_actor()
                 if actor is None or not self.seats[actor].plays_itself:
                     return
-                try:
-                    bots.act(game, actor, self.rng)
-                except (IllegalMove, RuntimeError):
-                    return
+                self._bot_move(game, actor)
             await self.broadcast()
 
             if trick_was_closing:
@@ -577,6 +612,45 @@ class Room:
 
     def _everyone_is_automatic(self) -> bool:
         return all(s.plays_itself for s in self.seats)
+
+    def _bot_move(self, game: Game, actor: int) -> None:
+        """Muove il bot. Se si rompe la partita non si ferma: vale la prima mossa legale."""
+        try:
+            bots.act(game, actor, self.rng)
+        except Exception:
+            log.exception("il bot si e' rotto: gioca la prima mossa legale")
+            bots.play_anything(game, actor)
+
+    def _watch_idle(self, game: Game, actor: int) -> None:
+        """Chi e' collegato ma non gioca non blocca gli altri: dopo un po' la mossa la fa un
+        bot. Chi e' solo coi bot, invece, ci pensa quanto vuole."""
+        turn = turn_of(game)
+        alone = self.humans_online() < 2
+        # Qui si ripassa a ogni messaggio (una frase in chat...): l'attesa non riparte da capo.
+        if not alone and self._idle is not None and self._idle[:2] == (game, turn):
+            return
+        self._cancel_idle()
+        if not alone:
+            self._idle = (game, turn, asyncio.create_task(self._idle_move(game, actor, turn)))
+
+    def _cancel_idle(self) -> None:
+        if self._idle is not None:
+            self._idle[2].cancel()
+        self._idle = None
+
+    async def _idle_move(self, game: Game, actor: int, turn: tuple) -> None:
+        seat = self.seats[actor]
+        await asyncio.sleep(IDLE_AGAIN if seat.idle else IDLE_AFTER)
+        async with self._lock:
+            if self.game is not game or turn_of(game) != turn:
+                return
+            if not seat.idle:
+                game._log(f"{seat.name} non risponde: gioca un bot finche' non torna.")
+            seat.idle = True
+            self._bot_move(game, actor)
+        self._idle = None  # la prossima attesa non deve cancellare questa, ancora in corso
+        await self.broadcast()
+        self.pump()
 
     def _schedule_auto_advance(self, game: Game, round_index: int) -> None:
         self._cancel_auto_advance()

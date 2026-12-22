@@ -9,9 +9,10 @@ import { Game, Phase } from "../js/engine.js";
 import * as bots from "../js/bots.js";
 import { seededRandom } from "../js/rng.js";
 import { MISSIONS, completeProgress, emptyProgress } from "../js/campaign.js";
+import { newRun } from "../js/climb.js";
 import { emptyDaily } from "../js/daily.js";
 import {
-  ACHIEVEMENTS, MODES, emptyStats, observe, parseStats, progress, summary, unlock,
+  ACHIEVEMENTS, MODES, addClimb, emptyStats, observe, parseStats, progress, summary, unlock,
 } from "../js/stats.js";
 
 let checks = 0;
@@ -139,6 +140,7 @@ let f = toEnd(emptyStats(), { room: "SEVN", ids: seven, scores: { me: 90 } });
 check(f.flags.win7, "la vittoria a 7 non si vede");
 f = toEnd(f, { room: "MAST", scores: { me: 90 }, bots: exp });
 check(f.flags.masters, "la vittoria contro tre esperti non si vede");
+check(toEnd(emptyStats(), { room: "ASSI", scores: { me: 90 }, bots: { ...exp, c: "asso" } }).flags.masters, "un asso fra gli esperti toglie il traguardo dei maestri");
 let g = toEnd(emptyStats(), { room: "MAS2", scores: { me: 10, b: 90 }, bots: exp });
 g = toEnd(g, { room: "MAS3", scores: { me: 90 }, bots: { ...exp, d: "normale" } });
 check(g.games.bots.played === 2, `le partite dei maestri non contate: ${g.games.bots.played}`);
@@ -198,6 +200,30 @@ check(half.value === 1 && half.goal === 10 && !half.done, `a che punto: ${JSON.s
 check(unlock(p, none, "2026-12-13").fresh.includes("perfect"), "la partita perfetta non porta il traguardo");
 check(progress(emptyStats(), { campaign: emptyProgress(), daily: emptyDaily() }).find((x) => x.id === "campaign_done").goal === MISSIONS.length,
       "fine campagna: obiettivo sbagliato");
+
+/* -------------------------------------------------------------- la Scalata */
+
+{
+  /** Una salita finita con `cleared` tavoli superati su otto. */
+  const over = (cleared, lives, win) => ({
+    ...newRun("CLMB"), phase: "done", lives, end: { win },
+    log: Array.from({ length: 8 }, (_, k) => ({ k, attempt: 0, points: 0, need: 0, pass: k < cleared, rescued: false })),
+  });
+  const is = (stats, played, won, best, lives) => JSON.stringify(stats.climb) === JSON.stringify({ played, won, best, lives });
+  let up = addClimb(emptyStats(), over(4, 0, false));
+  check(is(up, 1, 0, 4, 0) && progress(up, none).find((x) => x.id === "climb_duel").value === 4, `una salita persa: ${JSON.stringify(up.climb)}`);
+  up = addClimb(up, over(6, 2, false));
+  check(is(up, 2, 0, 6, 0), `lasciata al duello, le vite non contano: ${JSON.stringify(up.climb)}`);
+  up = addClimb(addClimb(up, over(7, 2, true)), over(6, 1, true));
+  const fresh = unlock(up, none, "2026-12-22").fresh;
+  check(is(up, 4, 2, 7, 2) && ["climb_duel", "climb_win"].every((id) => fresh.includes(id)) && !fresh.includes("climb_lives"),
+        `vinta due volte, resta la migliore: ${JSON.stringify(up.climb)}, ${fresh}`);
+  up = addClimb(up, over(8, 3, true));
+  check(unlock(up, none, "2026-12-22").fresh.includes("climb_lives"), "vinta con tre vite: manca il traguardo");
+  check(is(parseStats(JSON.stringify(up)), 5, 3, 8, 3) && summary(up).climb === up.climb, "la Scalata non torna dal salvataggio");
+  check(is(parseStats({ v: 1, climb: { played: 2, won: 9, best: 99, lives: 7 } }), 2, 2, 8, 3), "numeri impossibili nella Scalata salvata");
+  for (const climb of [undefined, null, "x", { played: -1, won: 1.5 }]) check(is(parseStats({ v: 1, climb }), 0, 0, 0, 0), `Scalata rovinata: ${JSON.stringify(climb)}`);
+}
 
 /* --------------------------------------------- partite vere, viste da "a" */
 

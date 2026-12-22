@@ -20,6 +20,8 @@ export const BOT_BID_DELAY = 550;
 export const BOT_PLAY_DELAY = 750;
 export const TRICK_PAUSE = 1400;
 export const AUTO_ADVANCE_AFTER = 12000;
+export const IDLE_AFTER = 90000; // quanto si aspetta chi e' collegato e non gioca...
+export const IDLE_AGAIN = 10000; // ...e quanto ai turni dopo, finche' non torna a giocare
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // niente I/O/0/1
 
@@ -37,6 +39,10 @@ function kickedError() {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Che turno e': cambia a ogni mossa. */
+const turnOf = (game) =>
+  [game.roundIndex, game.playedCards.length, game.players.filter((p) => p.bid !== null).length].join();
 
 // Tutto quello che non deve essere indovinabile viene dal generatore sicuro del
 // browser, non da Math.random. Se manca, meglio fermarsi che usarne uno debole.
@@ -90,12 +96,14 @@ export function cleanName(raw) {
 
 /**
  * I bot hanno i nomi dei personaggi del circolo, quelli della campagna, secondo il
- * livello: il primo libero della lista. Le stesse liste stanno in server/room.py.
+ * livello: il primo libero della lista. Le stesse liste stanno in server/room.py, tranne gli
+ * assi, che il server Python non ha.
  */
 export const BOT_NAMES = {
   facile: ["Nonna Pina", "Zio Tonino", "Zia Rosetta", "Il Postino", "La Fioraia", "Il Barbiere"],
   normale: ["Il Ragioniere", "La Professoressa", "Il Conte", "Carmela", "Gino", "Il Farmacista"],
   esperto: ["La Sfinge", "Il Maestro", "Donna Clelia", "Il Notaio", "La Contessa", "Il Generale"],
+  asso: ["La Volpe", "L'Oracolo", "Il Cardinale", "La Duchessa", "L'Ingegnere", "Il Croupier"],
 };
 
 export class Table {
@@ -104,8 +112,9 @@ export class Table {
     this.seats = [];
     this.game = null;
     this.mode = "fast";
-    // Solo la campagna le usa (es. uno schedule fatto a mano): vanno a new Game.
-    this.gameOptions = {};
+    // Solo le partite composte le usano (missioni, sfida del giorno, Scalata, mano guidata):
+    // vanno a new Game. null = partita libera.
+    this.gameOptions = null;
     // La Partita speciale: carte e modificatori scelti nella lobby. La apre solo
     // il tavolo nella pagina (localTable); online resta null e la partita e'
     // quella classica, identica al server Python.
@@ -122,9 +131,13 @@ export class Table {
     // Quando ha parlato l'ultima volta ogni posto: le nuvolette non vanno a raffica.
     this.lastChat = new Map();
     this.banned = new Set(); // id di chi l'host ha escluso: non rientra
+    // L'id sta nel telefono di chi entra: chi e' stato escluso puo' buttarlo e ripresentarsi
+    // come nuovo. Per questo un'esclusione blocca anche gli ingressi.
+    this.locked = false;
     this._pumping = false;
     this._pumpAgain = false;
     this._advanceTimer = null;
+    this._idle = null; // { game, turn, timer }: di chi si sta aspettando la mossa
   }
 
   /* ------------------------------------------------------------ anagrafica */
@@ -191,6 +204,8 @@ export class Table {
       seat.connected = true;
       seat.sink = sink;
       if (wasAway && this.game) this.game._log(`${seat.name} rientra al tavolo.`);
+    } else if (this.locked) {
+      throw new TableError("chi ha creato il tavolo ha bloccato gli ingressi");
     } else if (this.started) {
       seat = this._takeOverSeat(name, sink);
       if (!seat) {
@@ -213,6 +228,7 @@ export class Table {
     }
     // I premi della campagna che ha scelto di mostrare: solo id noti (looks.js).
     seat.look = cleanLook(look);
+    seat.idle = false;
     this._promoteHost();
     return seat;
   }
@@ -246,10 +262,15 @@ export class Table {
     return seat;
   }
 
-  /** Chi esce a partita iniziata non la blocca: al suo posto gioca un bot. */
-  leave(playerId) {
+  /**
+   * Chi esce a partita iniziata non la blocca: al suo posto gioca un bot.
+   *
+   * `sink` e' il collegamento che cade. Chi rientra ne apre uno nuovo, e quello di
+   * prima puo' cadere anche mezzo minuto dopo: non deve alzarlo dal posto ripreso.
+   */
+  leave(playerId, sink = null) {
     const seat = this.seatById(playerId);
-    if (!seat) return;
+    if (!seat || (sink && seat.sink !== sink)) return;
     const wasHere = seat.connected;
     seat.connected = false;
     seat.sink = null;
@@ -298,6 +319,7 @@ export class Table {
   _exclude(seat) {
     const oldId = seat.id;
     this.banned.add(oldId);
+    this.locked = true;
     if (seat.sink) {
       try {
         seat.sink({ type: "error", message: kickedError().message, fatal: true });
@@ -323,6 +345,12 @@ export class Table {
       this.game._log(`${seat.name} gioca al posto di chi e' stato escluso.`);
     }
     this._promoteHost();
+  }
+
+  /** A ingressi bloccati non si siede nessuno di nuovo; chi ha gia' un posto ci rientra. */
+  setLocked(requester, locked) {
+    this._requireHost(requester);
+    this.locked = locked;
   }
 
   setMode(requester, mode) {
@@ -352,16 +380,25 @@ export class Table {
     }
     // Nella Partita speciale i modificatori si estraggono a ogni partita, anche alla rivincita.
     const special = this.special ? specialOptions(this.mode, this.special) : {};
+    // Il primo mazziere si estrae: decide chi da' le carte anche nel round da una, dove a chi
+    // chiude il giro riesce la meta' delle volte. Le partite composte contano sul primo posto.
+    const dealer = this.gameOptions ? 0 : Math.floor(Math.random() * this.seats.length);
     this.game = new Game(
       this.seats.map((s) => ({ id: s.id, name: s.name, isBot: s.isBot, botLevel: s.botLevel })),
-      { mode: this.mode, ...this.gameOptions, ...special }
+      { mode: this.mode, dealer, ...this.gameOptions, ...special }
     );
+  }
+
+  /** Ferma tutto: nessun timer resta in giro. */
+  stop() {
+    this._cancelAutoAdvance();
+    this._cancelIdle();
+    this.game = null;
   }
 
   backToLobby(requester) {
     this._requireHost(requester);
-    this._cancelAutoAdvance();
-    this.game = null;
+    this.stop();
     this.seats = this.seats.filter((s) => s.isBot || s.connected);
     this._promoteHost();
   }
@@ -382,11 +419,13 @@ export class Table {
 
   bid(playerId, value) {
     this._requireGame().placeBid(playerId, Number(value));
+    this.seatById(playerId).idle = false;
   }
 
   /** as: solo per il Matto della Partita speciale, "J" o "F". */
   play(playerId, card, as = null) {
     this._requireGame().playCard(playerId, card, as);
+    this.seatById(playerId).idle = false;
   }
 
   nextRound(playerId) {
@@ -427,6 +466,7 @@ export class Table {
       min_players: MIN_PLAYERS,
       max_players: MAX_PLAYERS,
       bot_levels: [...bots.LEVELS],
+      locked: this.locked,
       // Il tavolo e' di chi lo crea: si vede col colore che ha scelto lui.
       felt: (this.seatById(this.hostId)?.look || {}).felt || null,
     };
@@ -514,7 +554,8 @@ export class Table {
       }
 
       const actor = game.currentActor();
-      if (actor === null || !this.playsItself(this.seats[actor])) return;
+      if (actor === null) return;
+      if (!this.playsItself(this.seats[actor])) return this._watchIdle(game, actor);
       if (this.botScript && !this.botScript(game, actor)) return; // a copione si aspetta «Avanti»
 
       // Presa appena chiusa da un umano: il bot che apre la prossima aspetta come
@@ -535,19 +576,13 @@ export class Table {
       if (this.game !== game) return;
       const now = game.currentActor();
       if (now === null || !this.playsItself(this.seats[now])) return;
-      try {
-        if (this.botScript) {
-          const move = this.botScript(game, now);
-          if (!move) return;
-          if (move.card) game.playCard(game.players[now].id, move.card);
-          else game.placeBid(game.players[now].id, move.bid);
-        } else {
-          // Il generatore fisso vale solo per i bot: chi e' uscito e gioca in automatico
-          // non deve spostare le risposte dei bot.
-          bots.act(game, now, this.botRandom && this.seats[now].isBot ? this.botRandom : Math.random);
-        }
-      } catch (err) {
-        return;
+      if (this.botScript) {
+        const move = this.botScript(game, now);
+        if (!move) return;
+        if (move.card) game.playCard(game.players[now].id, move.card);
+        else game.placeBid(game.players[now].id, move.bid);
+      } else {
+        this._botMove(game, now);
       }
       this.broadcast();
 
@@ -556,6 +591,46 @@ export class Table {
         paused = true;
       }
     }
+  }
+
+  /** Muove il bot. Se si rompe la partita non si ferma: vale la prima mossa legale. */
+  _botMove(game, actor) {
+    try {
+      // Il generatore fisso vale solo per i bot: chi e' uscito e gioca in automatico
+      // non deve spostare le risposte dei bot.
+      bots.act(game, actor, this.botRandom && this.seats[actor].isBot ? this.botRandom : Math.random);
+    } catch (err) {
+      (globalThis.reportError || console.error)(err); // la pagina se lo annota (web/app.js)
+      bots.playAnything(game, actor);
+    }
+  }
+
+  /**
+   * Chi e' collegato ma non gioca non blocca gli altri: dopo un po' la mossa la fa un
+   * bot. Chi e' solo coi bot, invece, ci pensa quanto vuole.
+   */
+  _watchIdle(game, actor) {
+    const turn = turnOf(game);
+    const alone = this.seats.filter((s) => !this.playsItself(s)).length < 2;
+    // Qui si ripassa a ogni messaggio (una frase in chat...): l'attesa non riparte da capo.
+    if (!alone && this._idle && this._idle.game === game && this._idle.turn === turn) return;
+    this._cancelIdle();
+    if (alone) return;
+    const seat = this.seats[actor];
+    const timer = setTimeout(() => {
+      if (this.game !== game || turnOf(game) !== turn) return;
+      if (!seat.idle) game._log(`${seat.name} non risponde: gioca un bot finche' non torna.`);
+      seat.idle = true;
+      this._botMove(game, actor);
+      this.broadcast();
+      this.pump();
+    }, seat.idle ? IDLE_AGAIN : IDLE_AFTER);
+    this._idle = { game, turn, timer };
+  }
+
+  _cancelIdle() {
+    if (this._idle) clearTimeout(this._idle.timer);
+    this._idle = null;
   }
 
   _scheduleAutoAdvance(game, roundIndex) {
@@ -601,6 +676,8 @@ function applyClientMessage(table, session, msg) {
       return table.removeSeat(session.playerId, msg.player_id || "");
     case "set_mode":
       return table.setMode(session.playerId, msg.mode || "fast");
+    case "set_locked":
+      return table.setLocked(session.playerId, msg.on === true);
     case "start":
       return table.start(session.playerId);
     case "bid":
@@ -687,6 +764,41 @@ export function handleClientMessage(table, session, msg, deliver) {
 }
 
 
+/** La partita in corso a un tavolo nella pagina, in soli dati; null se non ce n'e' una. */
+export function saveTable(table) {
+  if (!table || !table.game || table.game.isOver) return null;
+  const { random, dealFn, ...game } = table.game;
+  return {
+    code: table.code, mode: table.mode, special: table.special, hostId: table.hostId,
+    seats: table.seats.map(({ sink, ...seat }) => seat),
+    game, random: random.state, botRandom: table.botRandom?.state,
+  };
+}
+
+/**
+ * Rimette la partita di saveTable su un tavolo appena fatto, con chi la giocava al suo posto.
+ * Restituisce cosa fare quando il tavolo si apre. Un salvataggio di un'altra versione del
+ * gioco puo' avere altri campi: non si riprende, e lancia un errore.
+ */
+export function resumeTable(table, session, saved) {
+  const { code, mode, special, hostId, seats } = saved;
+  Object.assign(table, { code, mode, special, hostId, seats });
+  table.game = new Game(saved.game.players, { mode, ...table.gameOptions });
+  const { random, dealFn, ...fresh } = table.game;
+  const fields = (data) => Object.keys(data).sort().join();
+  if (fields(saved.game) !== fields(fresh)) throw new Error("salvataggio di un'altra versione");
+  Object.assign(table.game, saved.game);
+  // Lo stato si rimette nei generatori del tavolo: quello delle carte lo usa anche dealFn.
+  if (saved.random !== undefined) random.state = saved.random;
+  if (saved.botRandom !== undefined) table.botRandom.state = saved.botRandom;
+  session.playerId = hostId;
+  Object.assign(table.seatById(hostId), { sink: session.sink, connected: true });
+  return () => {
+    table.broadcast();
+    table.pump();
+  };
+}
+
 /**
  * Un tavolo senza rete: lo ospita la pagina stessa e ci gioca chi la sta
  * usando, con i bot. Serve alla modalita' offline, alla Partita speciale e alla
@@ -707,10 +819,11 @@ export function localTable(handlers) {
     },
   };
 
-  // Asincrono come ogni trasporto di rete: chi chiama create() sta ancora
-  // assegnando il collegamento, e onOpen ci manda subito il "join".
+  // Si riprende la partita salvata, o onOpen manda il "join". Asincrono come ogni trasporto
+  // di rete: chi chiama create() sta ancora assegnando il collegamento.
+  const open = handlers.resume ? resumeTable(table, session, handlers.resume) : handlers.onOpen;
   setTimeout(() => {
-    if (table) handlers.onOpen();
+    if (table) open();
   }, 0);
 
   return {
@@ -721,6 +834,7 @@ export function localTable(handlers) {
     send(message) {
       if (table) handleClientMessage(table, session, message, session.sink);
     },
+    save: () => saveTable(table),
     close() {
       table = null;
     },

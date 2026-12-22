@@ -22,7 +22,7 @@
 import { NOT_IN_A_MISSION } from "./campaign.js";
 import { RoundKind, rankOf, suitOf } from "./engine.js";
 import { hashSeed, seededRandom } from "./rng.js";
-import { Table, handleClientMessage, newRoomCode } from "./room.js";
+import { Table, handleClientMessage, newRoomCode, resumeTable, saveTable } from "./room.js";
 
 const N = RoundKind.NORMAL;
 const B = RoundKind.BLIND;
@@ -450,8 +450,7 @@ export function climbTable(handlers, run) {
   table.botRandom = setup.botRandom;
   let reported = false;
   let sent = "";
-  let seenRounds = 0;
-  let seenLines = {};
+  let seen = null; // round e bonus gia' raccontati
 
   const session = {
     playerId: null,
@@ -467,14 +466,17 @@ export function climbTable(handlers, run) {
     const game = table && table.game;
     if (!game || !session.playerId) return;
     const now = livePoints(run, tableEvents(game, session.playerId));
-    // I bonus scattati nell'ultimo round (il Portafortuna e' fisso: non e' una novita').
+    // I bonus scattati nell'ultimo round. Non sono una novita' il Portafortuna, che e' fisso, e
+    // quelli gia' presi in una partita ripresa: il primo stato fa da partenza.
     const fresh = [];
-    if (now.rounds > seenRounds) {
+    if (seen && now.rounds > seen.rounds) {
       for (const line of now.lines) {
-        if (line.id !== "soglia" && line.points > (seenLines[line.id] || 0)) fresh.push({ id: line.id, points: line.points - (seenLines[line.id] || 0) });
+        const before = seen.points[line.id] || 0;
+        if (line.id !== "soglia" && line.points > before) fresh.push({ id: line.id, points: line.points - before });
       }
-      seenRounds = now.rounds;
-      seenLines = Object.fromEntries(now.lines.map((line) => [line.id, line.points]));
+    }
+    if (!seen || now.rounds > seen.rounds) {
+      seen = { rounds: now.rounds, points: Object.fromEntries(now.lines.map((line) => [line.id, line.points])) };
     }
     const msg = { type: "climb_progress", k: run.k, ...now, fresh };
     const key = JSON.stringify(msg);
@@ -491,8 +493,9 @@ export function climbTable(handlers, run) {
     handlers.onMessage({ type: "climb_result", k: run.k, base: ev.base, master: ev.master, lines: bonusLines(ev, run.owned) });
   }
 
+  const open = handlers.resume ? resumeTable(table, session, handlers.resume) : handlers.onOpen;
   setTimeout(() => {
-    if (table) handlers.onOpen();
+    if (table) open();
   }, 0);
 
   return {
@@ -519,6 +522,7 @@ export function climbTable(handlers, run) {
       if (NOT_IN_A_MISSION.has(message.type)) return;
       handleClientMessage(table, session, message, session.sink);
     },
+    save: () => saveTable(table),
     close() {
       table = null;
     },

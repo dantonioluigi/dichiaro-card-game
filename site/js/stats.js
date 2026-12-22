@@ -8,10 +8,12 @@
  *
  * Le partite giocate e vinte si contano per modalita' (bot, amici, speciale);
  * i round in ogni partita, anche in campagna e nella sfida del giorno. Campagna
- * e sfida hanno gia' i loro progressi: i traguardi li leggono da li'.
+ * e sfida hanno gia' i loro progressi: i traguardi li leggono da li'. Le salite
+ * finite si contano qui: trans.climb tiene solo quella in corso.
  */
 
 import { CHAPTERS, MISSIONS, missionStars, missionsDone } from "./campaign.js";
+import { DUEL, LIVES, tablesCleared } from "./climb.js";
 import { monthStatus } from "./daily.js";
 
 export const VERSION = 1;
@@ -34,6 +36,8 @@ export function emptyStats() {
     bestScore: null,
     bestBid: 0,     // la dichiarazione piu' alta centrata
     perfect: 0,     // partite con tutte le dichiarazioni centrate
+    // La Scalata: salite finite e vinte, piu' tavoli superati in una, piu' vite rimaste vincendo.
+    climb: { played: 0, won: 0, best: 0, lives: 0 },
     flags: { blindZero: false, sweep: false, win7: false, masters: false },
     unlocked: {},   // id del traguardo -> giorno in cui e' arrivato
     open: null,     // la partita in corso
@@ -58,6 +62,12 @@ export function parseStats(raw) {
   }
   for (const key of ["rounds", "zeros", "misere", "streak", "bestStreak", "bestBid", "perfect"]) out[key] = count(data[key]);
   out.hits = Math.min(count(data.hits), out.rounds);
+  const climb = data.climb && typeof data.climb === "object" ? data.climb : {};
+  const climbs = count(climb.played);
+  out.climb = {
+    played: climbs, won: Math.min(count(climb.won), climbs),
+    best: Math.min(count(climb.best), DUEL), lives: Math.min(count(climb.lives), LIVES),
+  };
   out.clean = Math.min(count(data.clean), out.misere);
   out.bestScore = Number.isInteger(data.bestScore) ? data.bestScore : null;
   if (data.flags && typeof data.flags === "object") {
@@ -157,13 +167,23 @@ export function observe(stats, state, mode) {
       };
       if (won && g.players.length === 7) next.flags.win7 = true;
       const others = g.players.filter((p) => p !== me);
-      if (won && others.length >= 3 && others.every((p) => p.is_bot && p.bot_level === "esperto")) next.flags.masters = true;
+      if (won && others.length >= 3 && others.every((p) => p.is_bot && ["esperto", "asso"].includes(p.bot_level))) next.flags.masters = true;
     }
     // Tutte le dichiarazioni centrate, e la partita vista dal primo all'ultimo round.
     const total = g.round ? g.round.total : 0;
     if (next.open.bids > 0 && !next.open.missed && next.open.seen === total) next.perfect += 1;
   }
   return changed ? next : stats;
+}
+
+/** Una salita finita (`run.end`): si conta, e resta la migliore. */
+export function addClimb(stats, run) {
+  const { played, won, best, lives } = stats.climb;
+  const { win } = run.end;
+  return {
+    ...stats,
+    climb: { played: played + 1, won: won + (win ? 1 : 0), best: Math.max(best, tablesCleared(run)), lives: win ? Math.max(lives, run.lives) : lives },
+  };
 }
 
 /* ------------------------------------------------------------ i traguardi */
@@ -212,7 +232,7 @@ export const ACHIEVEMENTS = [
     name: ["Tavolo pieno", "Full table"], text: ["Vinci una partita a 7 giocatori.", "Win a 7-player game."] },
   { id: "masters", group: "games", mark: "♠\uFE0E", goal: 1, value: flag("masters"),
     name: ["Contro i maestri", "Against the masters"],
-    text: ["Vinci contro almeno tre bot esperti, e solo esperti.", "Win against at least three bots, all expert."] },
+    text: ["Vinci contro almeno tre bot, tutti esperti o assi.", "Win against at least three bots, all expert or ace."] },
   { id: "score_200", group: "games", mark: "200", goal: 200, value: (s) => Math.max(0, s.bestScore || 0),
     name: ["Serata d'oro", "Golden night"], text: ["Chiudi una partita con almeno 200 punti.", "End a game with at least 200 points."] },
 
@@ -245,6 +265,14 @@ export const ACHIEVEMENTS = [
     name: ["Sfida accettata", "Challenge accepted"], text: ["Supera una sfida del giorno.", "Beat a daily challenge."] },
   { id: "daily_badge", group: "solo", mark: "◆", goal: 1, value: (s, ctx) => dailyBadge(ctx.daily),
     name: ["Il primo distintivo", "First badge"], text: ["Prendi un distintivo del mese.", "Earn a monthly badge."] },
+  // Con tre vite, chi supera 6 tavoli su 8 arriva sempre al duello.
+  { id: "climb_duel", group: "solo", mark: "6", goal: 6, value: (s) => s.climb.best,
+    name: ["Davanti al Maestro", "Facing Il Maestro"], text: ["Supera 6 tavoli in una Scalata.", "Clear 6 tables in one Climb."] },
+  { id: "climb_win", group: "solo", mark: "▲", goal: 1, value: (s) => s.climb.won,
+    name: ["In cima", "At the top"], text: ["Vinci la Scalata.", "Win the Climb."] },
+  { id: "climb_lives", group: "solo", mark: "3♥\uFE0E", goal: LIVES, value: (s) => s.climb.lives,
+    name: ["Senza un graffio", "Not a scratch"],
+    text: ["Vinci la Scalata con tutte e tre le vite.", "Win the Climb with all three lives."] },
 ];
 
 /** A che punto e' ogni traguardo: { id, value, goal, done, day }. */
@@ -287,6 +315,7 @@ export function summary(stats) {
     misere: stats.misere,
     clean: stats.clean,
     perfect: stats.perfect,
+    climb: stats.climb,
   };
 }
 
@@ -295,5 +324,5 @@ export function summary(stats) {
 // app.js e' uno script classico: trova le statistiche qui, come trova la
 // campagna in window.TRANS_CAMPAIGN. Nei test (Node) window non c'e'.
 if (typeof window !== "undefined") {
-  window.TRANS_STATS = { VERSION, MODES, ACHIEVEMENTS, emptyStats, parseStats, observe, progress, unlock, summary };
+  window.TRANS_STATS = { VERSION, MODES, ACHIEVEMENTS, emptyStats, parseStats, observe, addClimb, progress, unlock, summary };
 }

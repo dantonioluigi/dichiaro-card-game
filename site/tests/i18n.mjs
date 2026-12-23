@@ -156,6 +156,9 @@ for (const mode of Object.keys(engineJs.MODE_LABELS)) {
   }
 }
 
+// Un round speciale con una carta sola: capita nella sfida del giorno.
+add(engineJs.customSchedule([[1, "blind"]])[0].title, "titolo della sfida del giorno");
+
 // Una partita vera, fino in fondo: ogni riga del diario deve tradursi.
 {
   const table = new room.Table(room.newRoomCode());
@@ -202,12 +205,13 @@ for (const mode of Object.keys(engineJs.MODE_LABELS)) {
 }
 
 // In italiano la frase resta quella del motore, tranne le carte, che si scrivono
-// come sul tavolo: "10♣", "Jolly".
+// come sul tavolo («10♣», «Jolly»), e «1 carte», che si legge al singolare.
 const SIGNS = { H: "♥\uFE0E", D: "♦\uFE0E", C: "♣\uFE0E", S: "♠\uFE0E" };
 const SPECIALS = { J: "Jolly", F: "Fuga", M: "Matto" };
 const withCards = (text) => text
   .replace(/\b(10|[2-9JQKA])([HDCS])\b/g, (_m, rank, suit) => rank + SIGNS[suit])
-  .replace(/\*([JFM])[1-4]/g, (_m, kind) => SPECIALS[kind]);
+  .replace(/\*([JFM])[1-4]/g, (_m, kind) => SPECIALS[kind])
+  .replace(/\b1 carte\b/, "1 carta");
 
 const used = new Set();
 for (const [text, src] of samples) {
@@ -243,6 +247,8 @@ eq("Round 1/10 — 7 carte", "Round 1/10 — 7 cards");
 eq("devi rispondere a picche", "you must follow spades");
 eq("Partita veloce (10 round)", "Fast game (10 rounds)");
 eq("A PERDERE · 7 carte", "MISÈRE · 7 cards");
+eq("Round 7/10 — 1 carte", "Round 7/10 — 1 card");
+eq("Round 6/6 — BUIO · 1 carte", "Round 6/6 — BLIND · 1 card");
 // Il nome di un giocatore non puo' far scambiare una frase per un'altra.
 eq("Un tipo gioca un bot dichiara 5 gioca 7H.", "Un tipo gioca un bot dichiara 5 plays 7♥\uFE0E.");
 eq("frase mai vista", "frase mai vista");
@@ -258,6 +264,9 @@ as("*M1 gioca 9C.", "J", "*M1 plays 9♣\uFE0E.");
 // che sembra una carta resta com'e'.
 I18N.setLang("it", true);
 eq("AS gioca 9C.", "AS gioca 9♣\uFE0E.");
+eq("Round 7/10 — 1 carte", "Round 7/10 — 1 carta");
+eq("Round 6/6 — BUIO · 1 carte", "Round 6/6 — BUIO · 1 carta");
+eq("Round 1/10 — 7 carte", "Round 1/10 — 7 carte");
 eq("Il Conte gioca *M1.", "Il Conte gioca Matto.");
 as("Il Conte gioca *M1.", "J", "Il Conte gioca Matto come Jolly.");
 as("Il Conte gioca *M1.", "F", "Il Conte gioca Matto come Fuga.");

@@ -92,12 +92,8 @@ Allow: /
 Sitemap: {SITE_URL}sitemap.xml
 """
 
-#: La riga sotto il titolo della home, com'e' in web/index.html: dopo di lei
-#: la build aggiunge la nota e i link.
-TAGLINE = (
-    '      <p class="tagline" data-office-key="office.tagline" data-i18n="home.tagline">'
-    "Dichiara quante prese farai. Sbagliare costa.</p>\n"
-)
+#: Il posto, nella home di web/index.html, dove la build mette la nota e i link.
+NOTE_SLOT = '      <div class="home-note"></div>\n'
 
 HOME_NOTE = """    <p class="tagline small" data-i18n="home.p2p_note">Versione senza server: le partite passano da browser a browser.</p>
 """
@@ -298,8 +294,8 @@ def transform_index(html: str, version: str) -> str:
     )
 
     swap(
-        TAGLINE,
-        TAGLINE + (APP_HOME_NOTE if APP else HOME_NOTE) + home_links(),
+        NOTE_SLOT,
+        '      <div class="home-note">\n' + (APP_HOME_NOTE if APP else HOME_NOTE) + home_links() + "      </div>\n",
     )
 
     swap(

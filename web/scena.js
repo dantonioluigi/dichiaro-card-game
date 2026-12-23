@@ -1,5 +1,5 @@
-/* Dichiaro — la scena: il posto dove si gioca, chi siede dove e che faccia fa. Nessuna dipendenza
- * oltre ai volti (volti.js).
+/* Dichiaro — la scena: il posto dove si gioca, chi siede dove e che faccia fa. La stessa scena fa da
+ * sfondo alla home e alla fine del round. Nessuna dipendenza oltre ai volti (volti.js).
  *
  * Un «ambiente» e' il disegno intorno al tavolo: «estate» (una terrazza sul mare, il tavolo di
  * maiolica) e «circolo» (la sala, il panno sotto la lampada). Si sceglie in Personalizza e vale
@@ -85,6 +85,50 @@
     return [{ x: mia.x, y: 11, r: 0 }, ...carte];
   }
   const scalaPresa = (n) => (n >= 6 ? .66 : n === 5 ? .7 : .76);
+
+  /* ------------------------------------------------------ home e fine round -- */
+
+  /** Chi aspetta al tavolo della home: a sinistra, perche' a destra ci sono titolo e pulsanti; in
+   *  verticale in fila. x, y e w come in posti(); carte: quante ne ha in mano. */
+  const casa = () => [
+    ["ragioniere", "calm", 5, -367.5, 308, 158], ["sfinge", "calm", 4, -231.5, 282, 168],
+    ["pina", "happy", 5, -91.5, 254, 154], ["professoressa", "happy", 4, 44.5, 250, 160],
+  ].map(([volto, umore, carte, x, y, w], i) => {
+    const xx = [-192, -64, 64, 192][i];
+    return { volto, umore, carte, x, y, w, xx, yy: tondo(bordo(xx) + 24), ww: 148 };
+  });
+
+  // La fine del round: tu grande a sinistra, gli altri dietro al tavolo a destra. In cinque o sei il
+  // tavolo sale un po' e si sposta di lato, se no le targhette di destra finiscono sotto i pulsanti.
+  const FINALE = {
+    1: [[240, 130]],
+    2: [[20, 128], [244, 124]],
+    3: [[-52, 122], [134, 122], [318, 122]],
+    4: [[-85.5, 114], [50.5, 114], [192.5, 114], [334.5, 114]],
+    5: [[-120, 100], [0, 100], [120, 100], [240, 100], [360, 100]],
+    6: [[-132, 90], [-31, 90], [70, 90], [171, 90], [272, 90], [373, 90]],
+  };
+
+  /** I posti della fine del round, per `n` avversari da sinistra. giu e lato: di quanto si sposta il
+   *  tavolo; per ognuno x, y e w del busto, t e larga della targhetta; parla: sopra la sua testa c'e'
+   *  posto per una nuvoletta (a sinistra ci sono le scritte). In verticale i posti di sempre. */
+  function finale(n) {
+    const quanti = Math.min(6, Math.max(1, n)), stretti = quanti > 4;
+    const giu = stretti ? 150 : 166, lato = stretti ? 60 : 0;
+    const alti = posti(quanti).stretto;
+    return {
+      giu, lato, eroe: { x: -299.5, y: stretti ? 392 : 366, t: stretti ? 352 : 336, w: 278 },
+      posti: FINALE[quanti].map(([x, w], i) => {
+        const y = Math.min(bordo(x - lato) + giu, 320), v = alti[i]; // non piu' giu': sotto ci sono i pulsanti
+        return { x, y: tondo(y + 10), t: tondo(y - 14), w, larga: stretti ? (quanti === 6 ? 97 : 116) : 134, xx: v.x, yy: v.y, tt: v.t, ww: v.w, ll: v.larga, sotto: !!v.sotto, parla: x >= 180 };
+      }),
+    };
+  }
+
+  /** I coriandoli: sparsi senza caso, cosi' ogni volta cadono bene. x in centesimi della larghezza. */
+  const coriandoli = (n = 26) => Array.from({ length: n }, (_, i) => ({
+    x: tondo(((i * .7549 + .07) % 1) * 100), y: (i * 61) % 250, a: (i * 47) % 360, r: -tondo(((i * .5698) % 1) * 36) / 10, tipo: i % 3,
+  }));
 
   /* ------------------------------------------------------------- chi sono -- */
 
@@ -184,7 +228,7 @@
       punti.map(([x, y], i) => `<circle cx="${x}" cy="${y + 7}" r="15" fill="url(#${p}lume)"/><path d="M${x - 2} ${y - 1}h4v5h-4z" fill="#1b1a3f"/><circle cx="${x}" cy="${y + 8}" r="4.6" fill="${["#fff0b8", "#ffd98a", "#ffc3a0"][i % 3]}"/>`).join("");
   };
 
-  const casa = ([x, y, w, h]) => `<path d="M${x} ${y + h}V${y}l${w / 2}-5 ${w / 2} 5v${h}z" fill="#7a4d9a"/><rect x="${x + w / 2 - 1.5}" y="${y + 4}" width="3.5" height="5" fill="#ffe08a"/>`;
+  const casetta = ([x, y, w, h]) => `<path d="M${x} ${y + h}V${y}l${w / 2}-5 ${w / 2} 5v${h}z" fill="#7a4d9a"/><rect x="${x + w / 2 - 1.5}" y="${y + 4}" width="3.5" height="5" fill="#ffe08a"/>`;
   /* Il sole che tramonta, la costa col paese, i faraglioni. Cielo e mare li fa lo stile. */
   const costa = (p) => `<defs><radialGradient id="${p}alone" cx="457" cy="112" r="230" gradientUnits="userSpaceOnUse">${tappe([[0, "#fff2b0", .9], [.35, "#ffd27a", .42], [1, "#ffd27a", 0]])}</radialGradient></defs>` +
     [[60, -40, 1.3], [170, -84, 1], [262, -30, 1], [330, -120, 1.4], [420, -66, 1], [540, -104, 1.2], [604, -36, 1], [700, -78, 1.4], [786, -130, 1], [852, -48, 1.2], [235, -160, 1.2], [480, -190, 1], [650, -170, 1.1]]
@@ -194,7 +238,7 @@
     '<path d="M-420 117c44-34 96-54 156-57 62 2 110 14 156 24 40 2 74-4 108-10v43z" fill="#5a3a86"/>' +
     '<path d="M0 117V74c14-4 22-16 40-17 10-12 26-16 40-10 16-8 34-2 46 10 18 0 30 12 44 20 14 4 24 14 34 24 10 4 18 10 26 16z" fill="#5a3a86"/>' +
     '<path d="M-420 122V100c120-14 280-14 420-4 30-6 60-4 92 4 24 6 44 12 62 22z" fill="#3b2b6d"/>' +
-    [[24, 66, 13, 16], [38, 60, 11, 22], [50, 68, 14, 14], [92, 56, 12, 18], [105, 62, 13, 14], [140, 76, 12, 12]].map(casa).join("") +
+    [[24, 66, 13, 16], [38, 60, 11, 22], [50, 68, 14, 14], [92, 56, 12, 18], [105, 62, 13, 14], [140, 76, 12, 12]].map(casetta).join("") +
     '<path d="M70 72V44c0-10 5-17 5-17s5 7 5 17v28z" fill="#33265f"/><path d="M122 72V52c0-8 4-14 4-14s4 6 4 14v20z" fill="#33265f"/>' +
     '<path d="M690 117c8-10 12-33 24-35 8 2 10 14 16 16 6-12 12-22 22-20 12 4 14 26 24 39z" fill="#5a3a86"/><path d="M714 82c8 2 10 14 16 16l-4 19h-16z" fill="#7a4d9a"/>' +
     '<path d="M800 117c20-15 50-21 80-23 16-2 26-6 35-10 60-16 130-14 190 0 70 12 140 14 230 33z" fill="#4a3179"/>';
@@ -247,6 +291,13 @@
     return '<div class="cielo"></div><div class="mare"></div>' + tela("quadro", costa(p)) + tela("luci", luci(p)) + ramo("sx") + ramo("dx");
   }
 
+  /** I fuochi sul mare, quando si centra: solo d'estate. */
+  const fuochi = (ambiente) => (ambiente !== "estate" ? "" : tela("quadro",
+    [[268, 42, 32, "#ffe38a"], [742, 152, 26, "#9fe3ff"], [892, 190, 24, "#ff9aa8"], [36, 92, 26, "#ff9aa8"]].map(([x, y, r, colore]) => "<g>" + Array.from({ length: 14 }, (_, k) => {
+      const a = (k / 14) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a);
+      return `<path d="M${tondo(x + c * r * .35)} ${tondo(y + s * r * .35)}L${tondo(x + c * r)} ${tondo(y + s * r)}" stroke="${colore}" stroke-width="3" stroke-linecap="round"/>`;
+    }).join("") + "</g>").join("")));
+
   /** Il tavolo, davanti alle persone. */
   const tavolo = (ambiente, p = "t-") => tela("quadro", ambiente === "circolo" ? panno(p) : maiolica(p)) + '<div class="ombra"></div>';
 
@@ -261,7 +312,7 @@
     return tela("mini", fondo + (circolo ? panno(p) : maiolica(p))).replace("<svg", '<svg preserveAspectRatio="xMidYMid slice"');
   }
 
-  const api = { AMBIENTI, posti, presa, scalaPresa, facce, umore, ventaglio, gettoni, dietro, tavolo, miniatura, bordo, W, H };
+  const api = { AMBIENTI, posti, presa, scalaPresa, casa, finale, coriandoli, facce, umore, ventaglio, gettoni, dietro, fuochi, tavolo, miniatura, bordo, W, H };
 
   if (typeof module === "object" && module.exports) module.exports = api;
   else window.SCENA = api;

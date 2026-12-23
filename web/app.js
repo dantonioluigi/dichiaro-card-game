@@ -120,6 +120,9 @@
     peopleKey: "",
     tricksSeen: [],    // le prese di ognuno all'ultimo ridisegno: un gettone nuovo salta una volta
     blinkTimer: null,
+    homeScene: "",     // l'ambiente disegnato in home
+    homePeople: [],
+    finali: {},        // riquadro -> la fine (del round, della partita) che ci e' disegnata adesso
   };
 
   // La chat: solo frasi pronte ed emoji. Stessa lista di site/js/chat.js e di
@@ -587,6 +590,7 @@
     $("screenLobby").hidden = which !== "lobby";
     $("screenGame").hidden = which !== "game";
     document.documentElement.classList.toggle("at-table", which === "game");
+    document.documentElement.classList.toggle("at-home", which === "home");
     if (which !== "game") { toggleMenu(false); toggleScores(false); }
     $("btnMenuStyle").hidden = which !== "game" || !campaignAvailable();
     $("topbarInfo").hidden = which === "home" || which === "campaign" || which === "daily" || which === "climb";
@@ -925,7 +929,9 @@
     if (app.office || !sceneWorks()) delete root.dataset.scena;
     else root.dataset.scena = sceneId();
     const g = app.state && app.state.game;
-    if (g) drawScene(g.players.length - 1);
+    if (g) { drawScene(g.players.length - 1); renderOverlays(app.state, g); }
+    drawHome();
+    renderProfile();
   }
 
   /** Sfondo e tavolo: un disegno grande, che si rifa' solo quando cambia. */
@@ -952,6 +958,52 @@
 
   const setVars = (el, vars) => { for (const [name, value] of Object.entries(vars)) el.style.setProperty("--" + name, String(value)); };
 
+  /** Il busto di qualcuno, coi suoi colori. */
+  function personEl(face, vars = {}) {
+    const el = document.createElement("div");
+    el.className = "persona";
+    el.innerHTML = '<div class="alone"></div>' + VOLTI.svg(face, "");
+    for (const [name, value] of Object.entries(VOLTI.colori(face))) el.style.setProperty(name, value);
+    setVars(el, vars);
+    return el;
+  }
+
+  /** In un tondo la faccia di chi porta questo nome, la stessa che vedono gli altri al tavolo; fuori
+   *  dalla scena l'iniziale. */
+  function putFace(el, name) {
+    if (!document.documentElement.dataset.scena) { el.textContent = initialOf(name); return; }
+    const face = VOLTI.ospite(name);
+    el.innerHTML = VOLTI.svg(face, "calm");
+    for (const [prop, value] of Object.entries(VOLTI.colori(face))) el.style.setProperty(prop, value);
+  }
+
+  /** La home nell'ambiente scelto: il tavolo, del colore che hai scelto, e chi ti aspetta con le carte in mano. */
+  function drawHome() {
+    const scene = document.documentElement.dataset.scena || "";
+    const { felt } = loadLook();
+    if (felt) $("screenHome").dataset.felt = felt;
+    else delete $("screenHome").dataset.felt;
+    if (scene && app.homeScene !== scene) {
+      app.homeScene = scene;
+      $("homeBack").innerHTML = SCENA.dietro(scene, 0, "h-");
+      $("homeTable").innerHTML = SCENA.tavolo(scene, "h-");
+      $("homePeople").innerHTML = "";
+      $("homeFans").innerHTML = "";
+      app.homePeople = SCENA.casa().map(({ volto, umore, carte, ...place }) => {
+        const el = personEl(volto, place);
+        el.dataset.mood = umore;
+        $("homePeople").appendChild(el);
+        const fan = document.createElement("div");
+        fan.className = "mazzo";
+        fan.innerHTML = SCENA.ventaglio(carte);
+        setVars(fan, place);
+        $("homeFans").appendChild(fan);
+        return el;
+      });
+    }
+    if (scene && !app.blinkTimer) blinkLater();
+  }
+
   /** Dove sta un posto (0 sei tu, poi gli avversari da sinistra), per il palco largo e per quello
    *  stretto di chi gioca in verticale. */
   function placeVars(offset, places) {
@@ -975,11 +1027,7 @@
       $("scenaSelf").innerHTML = "";
       app.people = faces.map((face, i) => {
         const offset = (i - anchor + total) % total;
-        const el = document.createElement("div");
-        el.className = "persona";
-        el.innerHTML = '<div class="alone"></div>' + VOLTI.svg(face, "");
-        for (const [name, value] of Object.entries(VOLTI.colori(face))) el.style.setProperty(name, value);
-        if (offset) setVars(el, placeVars(offset, places));
+        const el = personEl(face, offset ? placeVars(offset, places) : {});
         $(offset ? "scenaPeople" : "scenaSelf").appendChild(el);
         return el;
       });
@@ -1003,8 +1051,9 @@
   function blinkLater() {
     app.blinkTimer = setTimeout(() => {
       app.blinkTimer = null;
-      if ($("screenGame").hidden || !document.documentElement.dataset.scena) return; // riparte dal prossimo ridisegno
-      const el = app.people[Math.floor(Math.random() * app.people.length)];
+      const people = !$("screenGame").hidden ? app.people : !$("screenHome").hidden ? app.homePeople : [];
+      if (!people.length || !document.documentElement.dataset.scena) return; // riparte dal prossimo ridisegno
+      const el = people[Math.floor(Math.random() * people.length)];
       const eyes = el && el.dataset.mood !== "happy" && el.querySelector(".eyes"); // chi ha gli occhiali da sole no
       if (eyes && document.visibilityState === "visible" && !reducedMotion()) {
         eyes.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(.08)" }, { transform: "scaleY(1)" }], 170);
@@ -1730,6 +1779,7 @@
     const ended = !!coach && coach.id === "end";
     const roundOver = g.phase === "round_over" && !holding && !ended;
     $("resultOverlay").hidden = !roundOver;
+    if (!roundOver) hideAllScores();
     $("tutorialEndOverlay").hidden = !ended;
     if (g.phase !== "round_over") app.cuedRound = false;
     else if (roundOver && !app.cuedRound) {
@@ -1757,6 +1807,7 @@
         $("resultTitle").textContent = t("tut.points_title");
         $("tutorialNote").textContent = t("tut.points", coachNames(g));
       }
+      drawFinale("resultOverlay", "f-", coach ? null : roundView(g, note));
     }
 
     // Fine partita. In missione al suo posto c'e' l'esito della campagna.
@@ -1781,8 +1832,209 @@
         : canReplay
           ? t("end.same")
           : t("end.need", { n: num(state.min_players) });
+      drawFinale("endOverlay", "e-", endView(g));
     }
   }
+
+  /* --- la fine del round e della partita, nella scena --- */
+
+  /** Il posto in classifica come si dice: «2º», «2nd». Chi ha gli stessi punti sta allo stesso posto. */
+  const placeName = (scores, score) => {
+    const n = 1 + scores.filter((s) => s > score).length;
+    return I18N.lang() === "en" ? n + (["st", "nd", "rd"][n - 1] || "th") : n + "º";
+  };
+
+  /** «a 5 punti dalla Sfinge»: in italiano la preposizione si unisce all'articolo, che hanno solo i nomi dei bot. */
+  function behind(p) {
+    if (I18N.lang() !== "it") return p.name;
+    const [, article, rest] = (p.is_bot && /^(Il |La |L')(.+)$/.exec(p.name)) || [];
+    return article ? { "Il ": "dal ", "La ": "dalla ", "L'": "dall'" }[article] + rest : "da " + p.name;
+  }
+
+  /** Un punteggio, col segno meno vero; per i punti di un round anche col piu': «+15», «−10». */
+  const score = (value) => num(value).replace("-", "\u2212");
+  const signed = (value) => (Number(value) > 0 ? "+" : "") + score(value);
+
+  /** Com'e' andato il round a chi guarda: la parola grande, la frase, e se e' da festeggiare. */
+  function outcome(row, g) {
+    const tricks = Number(row.tricks) || 0, bid = Number(row.bid) || 0;
+    if (g.round.kind === "misere") {
+      if (!tricks) return { good: true, word: t("fin.clean"), text: t("fin.clean_sub") };
+      if (row.delta > 0) return { good: true, word: t("fin.sweep"), text: t("fin.sweep_sub", { points: num(row.delta) }) };
+      return { good: false, word: t("fin.ouch"), text: t(tricks === 1 ? "fin.ouch_one" : "fin.ouch_sub", { n: num(tricks) }) };
+    }
+    return {
+      good: bid === tricks,
+      word: t(bid === tricks ? "fin.hit" : "fin.miss"),
+      text: t(bid === 0 ? "fin.said_zero" : bid === 1 ? "fin.said_one" : "fin.said", { n: num(bid) }) +
+        t(tricks === 0 ? "fin.took_zero" : tricks === 1 ? "fin.took_one" : "fin.took", { n: num(tricks) }),
+    };
+  }
+
+  /** A che punto e' la partita per chi guarda, in una frase. */
+  function standingLine(g, rows, mine) {
+    const others = rows.filter((r) => r !== mine), ahead = others.filter((r) => r.total > mine.total);
+    if (!ahead.length) {
+      const gap = mine.total - Math.max(...others.map((r) => r.total));
+      return t(!gap ? "fin.first_tie" : gap === 1 ? "fin.first_one" : "fin.first", { n: num(gap) });
+    }
+    const next = ahead.reduce((a, b) => (b.total < a.total ? b : a)), gap = next.total - mine.total;
+    return t(gap === 1 ? "fin.behind_one" : "fin.behind", {
+      pos: placeName(rows.map((r) => r.total), mine.total), n: num(gap),
+      from: behind(g.players.find((p) => p.id === next.player_id) || next),
+    });
+  }
+
+  // La sua frase per chi e' contento e per chi non lo e', a turno con quelle di tutti: chi sta a destra parla spesso.
+  const BOT_SAYS = {
+    ragioniere: ["fin.ragioniere_ok", "fin.ragioniere_no"], professoressa: ["fin.professoressa_ok", "fin.professoressa_no"],
+    postino: ["fin.postino_ok", "fin.postino_no"], oracolo: ["fin.oracolo_ok", "fin.oracolo_no"],
+    ingegnere: ["fin.ingegnere_ok", "fin.ingegnere_no"], pina: ["fin.pina_ok", "fin.pina_no"],
+  };
+  const ANY_BOT_SAYS = { ok: ["fin.sapevo", "fin.previsto"], no: ["say.prossima", "say.che_sfortuna", "say.ops"] };
+
+  /** Gli altri, da quello alla tua sinistra: il volto e la targhetta di ognuno. */
+  function aroundMe(g, plateOf) {
+    const faces = SCENA.facce(g.players), total = g.players.length;
+    return g.players.map((_, k) => (g.you + k) % total).map((i) => ({ face: faces[i], bot: !!g.players[i].is_bot, ...plateOf(g.players[i]) }));
+  }
+
+  /** La fine del round: quello che si disegna, gia' scritto nella lingua di chi legge. */
+  function roundView(g, note) {
+    const { rows, round } = g.last_result, me = g.players[g.you];
+    const mine = me && rows.find((r) => r.player_id === me.id);
+    if (!mine || rows.length !== g.players.length) return null;
+    const misere = g.round.kind === "misere";
+    const [hero, ...others] = aroundMe(g, (p) => {
+      const row = rows.find((r) => r.player_id === p.id) || mine, tricks = Number(row.tricks) || 0;
+      const ok = misere ? !tricks || row.delta > 0 : row.bid === row.tricks;
+      return {
+        name: p.name, ok, mood: ok ? "happy" : "sad", points: signed(row.delta), star: Number(row.bonus) > 0,
+        sub: misere ? t(tricks === 1 ? "fin.tricks_one" : "fin.tricks", { n: num(tricks) }) : t("fin.of", { n: num(tricks), bid: num(row.bid) }),
+      };
+    });
+    const last = Number(g.round.number) >= Number(g.round.total);
+    // Uno dei bot dice la sua, se sotto le scritte non c'e' gia' la nota di una regola del round.
+    const talkers = SCENA.finale(others.length).posti.map((place, i) => (place.parla && others[i].bot ? i : -1)).filter((i) => i >= 0);
+    let says = null;
+    if (!note && talkers.length) {
+      const i = talkers[Number(round) % talkers.length], { face, ok } = others[i];
+      const lines = [...(Object.hasOwn(BOT_SAYS, face) ? [BOT_SAYS[face][ok ? 0 : 1]] : []), ...ANY_BOT_SAYS[ok ? "ok" : "no"]];
+      says = { i, text: t(lines[Math.floor(Number(round) / talkers.length) % lines.length]) };
+    }
+    return {
+      ...outcome(mine, g), hero, others, says, note: note.trim(), label: $("resultTitle").textContent,
+      goal: $("chipGoal").hidden ? "" : $("chipGoal").innerHTML,
+      medal: { points: signed(mine.delta), label: t(Math.abs(mine.delta) === 1 ? "fin.points_one" : "fin.points"), ok: hero.ok },
+      line: standingLine(g, rows, mine),
+      buttons: [["next", t(last ? "fin.last" : "res.next")], ["table", t("fin.all")]],
+    };
+  }
+
+  /** La fine della partita: in grande chi ha vinto (tu, se ci sei), gli altri dal secondo in giu'. */
+  function endView(g) {
+    const me = g.players[g.you];
+    if (!me || g.standings.length !== g.players.length) return null;
+    const rows = g.standings.map((s) => ({ id: s.id, total: Number(s.score) || 0 })), scores = rows.map((r) => r.total);
+    const best = Math.max(...scores), winners = rows.filter((r) => r.total === best);
+    const mine = rows.find((r) => r.id === me.id) || winners[0], hero = winners.includes(mine) ? mine : winners[0];
+    const won = hero === mine, tie = winners.length > 1;
+    const people = new Map(aroundMe(g, (p) => {
+      const { total } = rows.find((r) => r.id === p.id) || mine;
+      return { id: p.id, name: p.name, ok: true, me: p.id === me.id, mood: total === best ? "happy" : "calm", points: score(total), sub: rows.length > 4 ? placeName(scores, total) : t("fin.place", { pos: placeName(scores, total) }) };
+    }).map((p) => [p.id, p]));
+    return {
+      good: won, word: tie ? t("fin.tie") : won ? t("fin.won") : t("fin.wins", { name: people.get(hero.id).name }),
+      text: tie ? winnerText(g) + "."
+        : won ? t("fin.won_sub", { points: score(best), n: num(best - Math.max(...scores.filter((s) => s < best))) })
+          : t("fin.lost_sub", { points: score(best), pos: placeName(scores, mine.total), mine: score(mine.total) }),
+      hero: people.get(hero.id), others: rows.filter((r) => r !== hero).map((r) => people.get(r.id)),
+      says: null, note: "", label: t("end.title"), goal: "", medal: { points: score(best), label: t("fin.points"), ok: true }, line: $("endHint").textContent,
+      buttons: [["rematch", t("end.rematch"), $("btnRematch").disabled], ["lobby", t("fin.lobby"), $("btnNewGame").disabled], ["home", t("fin.home")]],
+    };
+  }
+
+  // I pulsanti del disegno fanno quello che fanno quelli della tabella di sempre.
+  const FINALE_BUTTONS = { next: "btnNextRound", rematch: "btnRematch", lobby: "btnNewGame", home: "btnEndHome" };
+  const showAllScores = () => $("resultOverlay").classList.add("tabella");
+
+  /** Un pezzo della pagina: contenuto gia' protetto, misure per lo stile. */
+  function piece(tag, cls, html = "", vars = {}) {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.innerHTML = html;
+    setVars(el, vars);
+    return el;
+  }
+
+  /** Disegna la fine in un riquadro, o la toglie: allora si vede la tabella di sempre. Si rifa' solo se
+   *  cambia qualcosa: quello che arriva intanto (una frase in chat) non fa ripartire le animazioni. */
+  function drawFinale(id, prefix, data) {
+    const view = document.documentElement.dataset.scena ? data : null;
+    $(id).classList.toggle("con-finale", !!view);
+    if (!view) { $(id).classList.remove("tabella"); return; }
+    const key = JSON.stringify([sceneId(), view]);
+    if (app.finali[id] === key) return;
+    app.finali[id] = key;
+
+    const { giu, lato, eroe, posti } = SCENA.finale(view.others.length);
+    const scene = piece("div", "finale-scena"), ui = piece("div", "finale-ui");
+    const inScene = (...pieces) => pieces.forEach((el) => scene.appendChild(el));
+    const inUi = (...pieces) => pieces.forEach((el) => ui.appendChild(el));
+    inScene(piece("div", "scena-dietro", SCENA.dietro(sceneId(), 0, prefix)));
+    if (view.good) {
+      const rain = piece("div", "coriandoli");
+      SCENA.coriandoli().forEach(({ tipo, ...vars }) => rain.appendChild(piece("i", "c" + tipo, "", vars)));
+      inScene(piece("div", "fuochi", SCENA.fuochi(sceneId())), rain);
+    }
+    const seat = (p, place, cls) => {
+      const people = piece("div", "gente " + cls), el = personEl(p.face, place);
+      el.dataset.mood = p.mood;
+      el.classList.toggle("turno", cls === "eroe" && p.mood === "happy"); // la luce intorno
+      people.appendChild(el);
+      return people;
+    };
+    view.others.forEach((p, i) => inScene(seat(p, posti[i], "altri")));
+    inScene(seat(view.hero, eroe, "eroe"), piece("div", "scena-tavolo", SCENA.tavolo(sceneId(), prefix)));
+
+    const text = (s) => escapeHtml(s).replace(/^[+\u2212]/, "<i>$&</i>"); // il segno ha un carattere suo
+    const plate = (p, place, cls = "") => piece("div", `esito ${p.ok ? "ok" : "no"}${p.me ? " io" : ""} ${cls}`,
+      `<b>${escapeHtml(p.name)}</b><span>${escapeHtml(p.sub)}</span><em>${text(p.points)}${p.star ? "<u>★</u>" : ""}</em>`, place);
+    const head = piece("div", `fin-testa ${view.good ? "ok" : "no"}${/[gjpqy]/.test(view.word) ? " coda" : ""}`, `<h2>${escapeHtml(view.word)}</h2><p>${escapeHtml(view.text)}</p>` + (view.note ? `<p class="fin-nota">${escapeHtml(view.note)}</p>` : ""));
+    head.setAttribute("role", "status");
+    inUi(piece("div", "fin-cima", `<span>${escapeHtml(view.label)}</span>` + (view.goal ? `<span>${view.goal}</span>` : "")), head);
+    inUi(plate(view.hero, { x: eroe.x, t: eroe.t, larga: 170 }, "suo"));
+    const lastSeat = posti.length - 1;
+    view.others.forEach((p, i) => inUi(plate(p, posti[i], [posti[i].sotto && "sotto", i === 0 && "primo", i === lastSeat && "ultimo"].filter(Boolean).join(" "))));
+    if (view.says) {
+      const place = posti[view.says.i], down = view.others[view.says.i].mood === "sad" ? 7 : 0;
+      inUi(piece("div", "fumetto", escapeHtml(view.says.text), { x: place.x, xx: place.xx, a: place.y - 1.11 * place.w + down, aa: place.yy - 1.11 * place.ww + down }));
+    }
+    const foot = piece("div", "fin-giu", `<div class="fin-medaglia ${view.medal.ok ? "ok" : "no"}"><b>${text(view.medal.points)}</b><span>${escapeHtml(view.medal.label)}</span></div><p>${escapeHtml(view.line)}</p>`);
+    view.buttons.forEach(([what, label, off], i) => {
+      const button = piece("button", i ? "fin-altro" : "fin-avanti", escapeHtml(label));
+      button.type = "button";
+      button.disabled = !!off;
+      button.dataset.fa = what;
+      button.onclick = what === "table" ? showAllScores : () => $(FINALE_BUTTONS[what]).click();
+      foot.appendChild(button);
+    });
+    inUi(foot);
+
+    const box = $(id === "endOverlay" ? "endFinale" : "roundFinale");
+    box.innerHTML = "";
+    box.classList.toggle("tanti", posti.length > 4);
+    setVars(box, { fg: giu, fl: lato });
+    box.appendChild(scene);
+    box.appendChild(ui);
+    // Una parola lunga («Vince La Professoressa!») si stringe, per finire prima della medaglia. La misura e' in
+    // unita' della scena (il tuo busto ne e' largo 278, 236 in verticale): vale anche se poi si gira il telefono.
+    const tall = box.offsetWidth < .85 * box.offsetHeight, unit = scene.querySelector(".eroe .persona").offsetWidth / (tall ? 236 : 278);
+    const room = 452 * unit, wide = head.querySelector("h2").offsetWidth;
+    if (room > 0 && wide > room) setVars(head, { strin: (room / wide).toFixed(3) });
+  }
+
+  const hideAllScores = () => $("resultOverlay").classList.remove("tabella");
 
   /* --- ultima presa --- */
 
@@ -2232,10 +2484,9 @@
       || null;
   }
 
-  /** In home, chi sei: l'iniziale del nome e il titolo che mostri agli altri. */
+  /** In home, chi sei: la faccia (o l'iniziale del nome) e il titolo che mostri agli altri. */
   function renderProfile() {
-    const name = $("playerName").value.trim() || app.name;
-    $("profileAvatar").textContent = initialOf(name);
+    putFace($("profileAvatar"), $("playerName").value.trim() || app.name);
     const title = lookName("title", loadLook().title);
     $("profileTitle").textContent = title;
     $("profileTitle").hidden = !title;
@@ -2261,6 +2512,12 @@
     const chapter = C.CHAPTERS.findIndex((c) => c.id === (next || C.MISSIONS[C.MISSIONS.length - 1]).chapter);
     $("campaignChapter").textContent = t("camp.chapter_of", { n: chapter + 1, total: C.CHAPTERS.length });
     $("campaignCta").textContent = t(done || stars ? "camp.continue" : "camp.begin");
+    // Nella scena una riga sola: prima le missioni da vincere, poi le stelle che mancano.
+    const toWin = !!next && C.missionStars(progress, next.id) === 0;
+    $("campaignShort").textContent = toWin
+      ? t("camp.mission_of", { n: num(C.MISSIONS.indexOf(next) + 1), total: num(C.MISSIONS.length) })
+      : next ? t("camp.stars_of", { stars: num(stars), max: num(C.STAR_TOTAL) }) : t("camp.all_done");
+    $("campaignBarShort").style.width = Math.round(100 * (toWin ? done / C.MISSIONS.length : stars / C.STAR_TOTAL)) + "%";
   }
 
   function showCampaign() {
@@ -2273,6 +2530,7 @@
     app.view = "home";
     app.campChapter = null; // si torna nella campagna dal capitolo della prossima missione
     showScreen("home");
+    drawHome();
     renderHomeCampaign();
     renderStatsButton();
   }
@@ -2739,7 +2997,28 @@
   function showJoin(on, focus = true) {
     $("friendsActions").hidden = on;
     $("joinRow").hidden = !on;
+    if (on) showFriends(true, false);
     if (focus) $(on ? "codeJoin" : "btnHaveCode").focus();
+  }
+
+  /** «Con gli amici», nella scena: la fascia dei tavoli prende il posto dei due pulsanti grandi.
+   *  In modalita' ufficio la fascia si vede sempre, e la classe non cambia niente. */
+  function showFriends(on, focus = true) {
+    $("screenHome").classList.toggle("amici", on);
+    $("btnFriends").setAttribute("aria-expanded", String(on));
+    if (focus) $(on ? "btnCreate" : "btnFriends").focus();
+  }
+
+  /** Un passo indietro: dal codice ai due pulsanti, dai due pulsanti alla home. */
+  function friendsBack() {
+    if (!$("joinRow").hidden) showJoin(false);
+    else showFriends(false);
+  }
+
+  /** Per giocare con gli altri serve un nome: se manca, si va a scriverlo. */
+  function askName() {
+    toast(t("toast.name"), "error");
+    $("playerName").focus();
   }
 
   /** Il nome scritto in home, una volta sola per tutte le modalita'. */
@@ -2893,6 +3172,7 @@
           saveLook(next);
           fillStyle();
           renderProfile();
+          drawHome(); // il tavolo che si vede in home e' il tuo
         };
         box.appendChild(btn);
       }
@@ -2928,12 +3208,7 @@
     if (look.felt && $("screenGame").hidden) preview.dataset.felt = look.felt;
     else delete preview.dataset.felt; // al tavolo resta quello su cui si gioca
     const name = $("playerName").value.trim() || app.name || t("camp.you");
-    // Nella scena la tua faccia, quella che vedono gli altri: viene dal nome.
-    const face = document.documentElement.dataset.scena ? VOLTI.ospite(name) : "";
-    if (face) {
-      $("previewAvatar").innerHTML = VOLTI.svg(face, "calm");
-      for (const [prop, value] of Object.entries(VOLTI.colori(face))) $("previewAvatar").style.setProperty(prop, value);
-    } else $("previewAvatar").textContent = initialOf(name);
+    putFace($("previewAvatar"), name);
     $("previewName").textContent = name;
     $("previewTitle").textContent = lookName("title", look.title);
     // Si guarda un mazzo non ancora tuo: al posto della targhetta, come averlo.
@@ -3072,7 +3347,12 @@
     $("dailySlipMonth").textContent = parts.monthShort;
     $("dailySlipDay").textContent = String(parts.day);
     $("dailyNew").hidden = !!progress.days[today];
-    $("dailyMini").textContent = monthLine(D.monthStatus(progress, today.slice(0, 7)));
+    const month = monthLine(D.monthStatus(progress, today.slice(0, 7)));
+    $("dailyMini").textContent = month;
+    $("dailyMonthShort").textContent = parts.monthShort;
+    $("dailyDayShort").textContent = String(parts.day);
+    $("dailyNewShort").hidden = !!progress.days[today];
+    $("dailyShort").textContent = progress.days[today] ? month : t("daily.short");
   }
 
   function showDaily(date = null) {
@@ -3600,6 +3880,8 @@
     $("climbNowText").textContent = run ? climbWhere(run, climbNext(run)) : won ? t("climb.won") : t("climb.best", { n: num(best), total: num(C.DUEL) });
     $("climbNowLives").innerHTML = run ? heartsHtml(run.lives, C.LIVES) : "";
     $("climbCta").textContent = t(run ? "camp.continue" : "camp.play");
+    $("climbShort").textContent = $("climbNow").hidden ? t("climb.kicker") : $("climbNowText").textContent;
+    $("climbLivesShort").innerHTML = $("climbNowLives").innerHTML;
   }
 
   /* --- la mappa --- */
@@ -3850,6 +4132,7 @@
   function climbProgress(msg) {
     app.run.live = { points: Number(msg.points) || 0, need: Number(msg.need) || 0, rounds: Number(msg.rounds) || 0 };
     fillClimbChip();
+    if (!$("resultOverlay").hidden && app.state && app.state.game) renderOverlays(app.state, app.state.game);
     bonusToast(msg.fresh);
   }
 
@@ -4457,8 +4740,10 @@
     const firstTime = !store.get("tutorial") && !PLAYED_KEYS.some((key) => store.get(key));
     applyMode();
     applyFeel();
+    document.documentElement.classList.remove("attesa");
     $("playerName").value = app.name;
     $("playerName").addEventListener("input", renderProfile);
+    $("playerName").addEventListener("keydown", (e) => { if (e.key === "Enter") $("playerName").blur(); });
     // Arrivati da un link condiviso, o tornati dopo che Android ha chiuso l'app a un tavolo:
     // il codice e' gia' scritto, manca solo «Entra».
     const code = location.hash.replace("#", "").toUpperCase() || lastRoom();
@@ -4468,10 +4753,12 @@
     }
     $("btnHaveCode").onclick = () => showJoin(true);
     $("btnJoinBack").onclick = () => showJoin(false);
+    $("btnFriends").onclick = () => showFriends(true);
+    $("btnFriendsBack").onclick = friendsBack;
 
     $("btnCreate").onclick = () => {
       const name = homeName();
-      if (!name) return toast(t("toast.name"), "error");
+      if (!name) return askName();
       $("homeError").hidden = true;
       connect("", name);
     };
@@ -4479,7 +4766,7 @@
     $("btnJoin").onclick = () => {
       const name = homeName();
       const code = $("codeJoin").value.trim().toUpperCase();
-      if (!name) return toast(t("toast.name"), "error");
+      if (!name) return askName();
       if (code.length !== 4) return toast(t("toast.code"), "error");
       $("homeError").hidden = true;
       connect(code, name);
@@ -4511,6 +4798,8 @@
       app.coach = null;
       app.room = "";
       history.replaceState(null, "", location.pathname);
+      showJoin(false, false);
+      showFriends(false, false);
       showHomeView();
     }
     /** Che cosa si perde uscendo adesso, o niente: un tocco storto non deve costare la partita. */
@@ -4656,6 +4945,8 @@
     $("btnLock").onclick = () => send({ type: "set_locked", on: !(app.state && app.state.locked) });
     $("btnStart").onclick = () => send({ type: "start" });
     $("btnNextRound").onclick = () => send({ type: "next_round" });
+    $("btnHideAllScores").onclick = hideAllScores;
+    $("resultOverlay").onclick = (e) => { if (e.target === $("resultOverlay") || e.target === $("roundFinale")) hideAllScores(); };
     $("btnRematch").onclick = () => send({ type: "rematch" });
     $("btnNewGame").onclick = () => send({ type: "new_game" });
 
@@ -4711,10 +5002,14 @@
     $("btnCloseChat").onclick = closeChat;
     $("chatOverlay").onclick = (e) => { if (e.target === $("chatOverlay")) closeChat(); };
 
-    /** Esc e il tasto indietro: chiude quello che e' aperto sopra lo schermo. */
+    /** Esc e il tasto indietro: chiude quello che e' aperto sopra lo schermo; se non c'e' niente, in home
+     *  torna indietro di un passo da «Con gli amici». */
     function closeOverlays() {
+      const covered = Array.from(document.querySelectorAll(".overlay")).some((el) => !el.hidden);
+      if (!covered && !$("screenHome").hidden && $("screenHome").classList.contains("amici")) friendsBack();
       toggleMenu(false);
       toggleScores(false);
+      hideAllScores();
       $("rulesOverlay").hidden = true;
       closeLastTrick();
       closeGoals();

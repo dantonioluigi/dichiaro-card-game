@@ -22,8 +22,11 @@ const root = path.join(here, "..", "..");
 /* ------------------------------------------------------------- il finto DOM */
 
 let stores = new Map(); // id -> proprieta' assegnate all'elemento, nella pagina dell'app aperta per ultima
+const indexHtml = fs.readFileSync(path.join(root, "web", "index.html"), "utf8");
 // I pulsanti dei livelli dei bot, uno per ognuno di index.html.
-const levelButtons = [...fs.readFileSync(path.join(root, "web", "index.html"), "utf8").matchAll(/data-level="(\w+)"/g)].map(([, level]) => ({ dataset: { level } }));
+const levelButtons = [...indexHtml.matchAll(/data-level="(\w+)"/g)].map(([, level]) => ({ dataset: { level } }));
+// I riquadri di index.html: partono chiusi, come nella pagina vera.
+const overlays = [...indexHtml.matchAll(/<div class="overlay" id="(\w+)" hidden>/g)].map(([, id]) => id);
 
 /** Un oggetto che accetta qualunque uso: legge e chiama senza rompersi. */
 function ghost(store = {}) {
@@ -46,24 +49,36 @@ function ghost(store = {}) {
   });
 }
 
+const classListOf = (classes) => ({
+  add: (...names) => names.forEach((n) => classes.add(n)),
+  remove: (...names) => names.forEach((n) => classes.delete(n)),
+  contains: (name) => classes.has(name),
+  toggle(name, on = !classes.has(name)) {
+    if (on) classes.add(name);
+    else classes.delete(name);
+    return !!on;
+  },
+});
+
+/** <html> com'e' in index.html: la home, che aspetta app.js per mostrarsi. */
+function newRoot() {
+  const classes = new Set(indexHtml.match(/<html [^>]*class="([^"]*)"/)[1].split(" "));
+  return { dataset: {}, classes, classList: classListOf(classes) };
+}
+
 function elementIn(page, id) {
   if (!page.has(id)) {
     // Gli attributi si annotano come negli elementi creati: «attr:aria-label».
-    // Degli elementi fissi si ricordano anche classi, stile e figli aggiunti.
+    // Degli elementi fissi si ricordano anche classi, dati, stile e figli aggiunti.
     const classes = new Set();
     const store = {
       setAttribute(name, value) { store["attr:" + name] = String(value); },
       classes,
-      classList: {
-        add: (...names) => names.forEach((n) => classes.add(n)),
-        remove: (...names) => names.forEach((n) => classes.delete(n)),
-        contains: (name) => classes.has(name),
-        toggle(name, on = !classes.has(name)) {
-          if (on) classes.add(name);
-          else classes.delete(name);
-          return !!on;
-        },
-      },
+      classList: classListOf(classes),
+      dataset: {},
+      contains: () => false, // qui niente e nessuno ha il fuoco (document.activeElement)
+      focus() { focusedId = id; },
+      click() { if (!store.disabled && store.onclick) store.onclick({ target: page.get(id).proxy }); }, // spento, non fa niente
       style: { setProperty(name, value) { this[name] = String(value); } },
       children: [],
       appendChild(child) { store.children.push(child); return child; },
@@ -79,8 +94,9 @@ const prop = (id, name) => (stores.get(id) || { store: {} }).store[name];
 
 const created = []; // gli elementi che l'app crea (carte, didascalie...) con quello che gli assegna
 const focused = []; // gli elementi creati a cui l'app ha dato il fuoco (.focus()), in ordine
+let focusedId = ""; // l'ultimo elemento fisso a cui l'app ha dato il fuoco
 const listeners = {};
-let rootStore = { dataset: {} }; // <html> dell'app aperta per ultima: modalita' ufficio, tavolo e dorso
+let rootStore = newRoot(); // <html> dell'app aperta per ultima: modalita' ufficio, tavolo e dorso
 const localStore = new Map([["trans.pid", "p-test"], ["trans.name", "Luigi"]]);
 
 // Node ha gia' alcuni di questi nomi (navigator...) come proprieta' di sola lettura.
@@ -243,10 +259,14 @@ const appSource = fs.readFileSync(path.join(root, "web", "app.js"), "utf8");
 function loadApp() {
   for (const link of pageLinks.splice(0)) link.close();
   stores = new Map();
-  rootStore = { dataset: {} };
+  rootStore = newRoot();
   const own = stores;
-  const page = { ...document, getElementById: (id) => elementIn(own, id), documentElement: ghost(rootStore) };
+  const page = {
+    ...document, getElementById: (id) => elementIn(own, id), documentElement: ghost(rootStore),
+    querySelectorAll: (selector) => (selector === ".overlay" ? overlays.map((id) => elementIn(own, id)) : document.querySelectorAll(selector)),
+  };
   element("screenHome").hidden = false; // come in index.html: la home e' lo schermo di partenza
+  for (const id of overlays) element(id).hidden = true;
   listeners.DOMContentLoaded = [];
   vm.runInThisContext(`(function (document) {${appSource}\n})`, { filename: "web/app.js" })(page);
   for (const fn of listeners.DOMContentLoaded) fn();
@@ -717,6 +737,9 @@ click("btnStart");
 check(await until(() => prop("screenGame", "hidden") === false), "dopo la lobby la nuova partita non e' partita");
 check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' rimasto aperto nella nuova partita");
 
+/** La campagna nella home della scena: la riga corta e la barra. */
+const shortCampaign = () => `${prop("campaignShort", "textContent")}, ${prop("campaignBarShort", "style").width}`;
+
 /* ---------------------------------------------------------------- campagna */
 
 {
@@ -729,6 +752,7 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(prop("campaignChapter", "textContent") === "Capitolo 1 di 5" && prop("campaignMini", "textContent") === "0 stelle su 90"
         && prop("campaignCta", "textContent") === "Inizia",
         `campagna nuova in home: ${prop("campaignChapter", "textContent")} / ${prop("campaignMini", "textContent")} / ${prop("campaignCta", "textContent")}`);
+  check(shortCampaign() === "Missione 1 di 30, 0%", `campagna nuova, in una riga: ${shortCampaign()}`);
 
   // Chi arriva dalla prima campagna (progressi v1): il primo capitolo di allora finito
   // con tutte le stelle. Le missioni ora stanno in capitoli diversi, ma stelle e premi
@@ -748,6 +772,11 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
         `avanzamento in home: ${prop("campaignMini", "textContent")} / ${prop("campaignCta", "textContent")}`);
   check(prop("campaignChapter", "textContent") === "Capitolo 1 di 5" && prop("campaignNext", "textContent") === "Missione 2 · L'impiccato",
         `missione da giocare in home: ${prop("campaignChapter", "textContent")} / ${prop("campaignNext", "textContent")}`);
+  check(shortCampaign() === "Missione 2 di 30, 13%", `campagna cominciata, in una riga: ${shortCampaign()}`);
+  // Nella scena la home e' il tavolo dell'ambiente scelto, con chi aspetta.
+  const homeIs = (scene) => prop("homeBack", "innerHTML") === SCENA.dietro(scene, 0, "h-") && prop("homeTable", "innerHTML") === SCENA.tavolo(scene, "h-")
+    && prop("homePeople", "children").map((el) => el.dataset.mood).join() === SCENA.casa().map((p) => p.umore).join() && prop("homeFans", "children").length === SCENA.casa().length;
+  check(homeIs("estate"), "la home non e' disegnata con l'ambiente di partenza");
 
   created.length = 0;
   click("btnCampaign");
@@ -880,6 +909,7 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(localStore.get("trans.scena") === "circolo" && rootStore.dataset.scena === "circolo" && scenesNow() === "estate:false:false,circolo:true:true",
         `scegliendo il circolo: ${localStore.get("trans.scena")} / ${rootStore.dataset.scena} / ${scenesNow()}`);
   check(focused.length === 1 && focused[0].dataset.value === "circolo", "dopo la scelta il fuoco non e' sull'ambiente toccato");
+  check(homeIs("circolo"), "cambiando ambiente la home resta quella di prima, o ci si siede altra gente");
   // In ufficio niente scena, e uscendo torna quella scelta.
   click("btnOffice");
   check(!("scena" in rootStore.dataset), "in modalita' ufficio resta l'ambiente disegnato");
@@ -898,6 +928,7 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(pick("Tavolo blu notte") && pick("Carte a quattro colori") && pick("Giocatore di circolo"), "in Personalizza mancano i premi sbloccati");
   const look = JSON.parse(localStore.get("trans.look") || "{}");
   check(look.felt === "notte" && look.cards === "quattro" && look.title === "circolo", `premi scelti non salvati: ${JSON.stringify(look)}`);
+  check(prop("screenHome", "dataset").felt === "notte", "in home il tavolo non ha il colore scelto");
   check(rootStore.dataset.cards === "quattro", "lo stile delle carte scelto non si applica");
   check(prop("previewNote", "hidden") === true && lockedDecks().every((b) => b.className === "ghost locked"),
         "scegliendo un mazzo tuo l'anteprima dell'altro resta accesa");
@@ -1063,6 +1094,15 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(stars() === campaignModule.STAR_TOTAL, "sette tocchi e conferma non sbloccano tutto");
   check(prop("campaignMini", "textContent") === "90 stelle su 90" && prop("campaignChapter", "textContent") === "Capitolo 5 di 5",
         `dopo lo sblocco la home mostra ancora i vecchi progressi: ${prop("campaignMini", "textContent")} / ${prop("campaignChapter", "textContent")}`);
+  check(shortCampaign() === "Tutte le missioni vinte, 100%", `campagna finita, in una riga: ${shortCampaign()}`);
+  // Tutte vinte ma non tutte a tre stelle: la riga corta conta le stelle, come la barra.
+  const all = localStore.get("trans.campaign"), some = JSON.parse(all);
+  for (const id of ["prima-mano", "zero"]) some.missions[id].stars = [false, false];
+  localStore.set("trans.campaign", JSON.stringify(some));
+  renderCampaignAgain();
+  click("btnCampHome");
+  check(shortCampaign() === "86 stelle su 90, 96%", `tutte vinte ma non tutte le stelle: ${shortCampaign()}`);
+  localStore.set("trans.campaign", all);
 
   // Una missione dei compiti: le note nella scheda, e in mano le carte del compito col sigillo.
   created.length = 0;
@@ -1600,6 +1640,8 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(prop("dailySlipDay", "textContent") === String(Number(today.slice(8))), `il foglietto non ha la data di oggi: ${prop("dailySlipDay", "textContent")}`);
   check(prop("dailyNew", "hidden") === false, "prima di giocare manca «Nuova»");
   check(prop("dailyMini", "textContent") === `${Month}: 0 di 7 per il bronzo`, `come va il mese in home: ${prop("dailyMini", "textContent")}`);
+  check(prop("dailyShort", "textContent") === "Uguale per tutti" && prop("dailyNewShort", "hidden") === false && prop("dailyDayShort", "textContent") === String(Number(today.slice(-2))),
+        `la sfida in una riga: ${prop("dailyShort", "textContent")} / ${prop("dailyDayShort", "textContent")}`);
 
   // La schermata: il biglietto si prepara (qui senza worker, nella pagina), poi si gioca.
   created.length = 0;
@@ -1770,6 +1812,7 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   click("btnDailyHome");
   check(prop("screenHome", "hidden") === false && prop("dailyNew", "hidden") === true, "dopo aver giocato in home resta «Nuova»");
   check(prop("dailyMini", "textContent") === `${Month}: 7 di 15 per l'argento`, `come va il mese dopo il bronzo: ${prop("dailyMini", "textContent")}`);
+  check(prop("dailyShort", "textContent") === prop("dailyMini", "textContent") && prop("dailyNewShort", "hidden") === true, `la sfida gia' giocata, in una riga: ${prop("dailyShort", "textContent")}`);
 }
 
 /* -------------------------------------------------- statistiche e traguardi */
@@ -1936,6 +1979,253 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   check(html.indexOf('id="campDecks"') < html.indexOf('id="campRewards"'), "le vetrine dei mazzi non stanno sopra l'elenco dei premi");
 }
 
+/* ------------------------------------------------- «Con gli amici», nella scena */
+
+{
+  // Nella home della scena il pannello degli amici si apre col suo pulsante. Il tasto
+  // indietro torna di un passo alla volta: dal codice ai due pulsanti, da li' alla home.
+  const heard = {};
+  globalThis.Capacitor = { Plugins: { App: { addListener: (name, fn) => { heard[name] = fn; return Promise.resolve({ remove() {} }); } } } };
+  await openOnHome();
+  const back = () => heard.backButton({ canGoBack: true });
+  const at = () => `${prop("screenHome", "classes").has("amici") ? (prop("joinRow", "hidden") === false ? "codice" : "amici") : "home"} ${prop("btnFriends", "attr:aria-expanded")} ${focusedId}`;
+  check(!rootStore.classes.has("attesa") && rootStore.classes.has("at-home"), `la home non si mostra: ${[...rootStore.classes]}`);
+  check(at().startsWith("home "), `aprendo l'app: ${at()}`);
+  click("btnFriends");
+  check(at() === "amici true btnCreate", `«Con gli amici»: ${at()}`);
+  click("btnFriendsBack");
+  check(at() === "home false btnFriends", `la freccia: ${at()}`);
+  click("btnFriends");
+  click("btnHaveCode");
+  check(at() === "codice true codeJoin", `«Ho un codice»: ${at()}`);
+  click("btnRules");
+  back();
+  check(prop("rulesOverlay", "hidden") === true && at().startsWith("codice "), `indietro con le regole aperte: regole chiuse ${prop("rulesOverlay", "hidden")}, poi ${at()}`);
+  back();
+  check(at() === "amici true btnHaveCode", `indietro dal codice: ${at()}`);
+  back();
+  check(at() === "home false btnFriends", `indietro dagli amici: ${at()}`);
+  back();
+  check(at().startsWith("home ") && prop("screenHome", "hidden") === false, `indietro dalla home: ${at()}`);
+  click("btnFriends");
+  await sleep(500); // due Esc di fila (l'altro e' di una prova di prima) accendono la modalita' ufficio
+  for (const fn of listeners.keydown) fn({ key: "Escape" });
+  check(at().startsWith("home ") && !("mode" in rootStore.dataset), `Esc dagli amici: ${at()}`);
+  // Usciti da un tavolo si torna alla home, non al pannello degli amici.
+  click("btnFriends");
+  click("btnBots");
+  check(await until(() => prop("screenLobby", "hidden") === false) && !rootStore.classes.has("at-home"), "in lobby la pagina e' ancora quella della home");
+  click("btnLeave");
+  check(at().startsWith("home ") && rootStore.classes.has("at-home"), `usciti da un tavolo: ${at()}`);
+  // Un link condiviso apre gia' il pannello, col codice scritto.
+  const name = localStore.get("trans.name");
+  localStore.delete("trans.name");
+  loc.hash = "#QWER";
+  loadApp();
+  check(at().startsWith("codice true") && prop("codeJoin", "value") === "QWER", `da un link condiviso: ${at()} / ${prop("codeJoin", "value")}`);
+  localStore.set("trans.name", name);
+  loc.hash = "";
+  delete globalThis.Capacitor;
+}
+
+/* ------------------------------- la fine del round e della partita, disegnate */
+
+const pieces = (cls) => created.filter((s) => typeof s.className === "string" && s.className.split(" ").includes(cls));
+/** Quello che si legge in un pezzo. */
+const words = (s) => (s ? String(s.innerHTML).replace(/<\/?i>/g, "").replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim() : "niente");
+
+{
+  const { Game, Phase } = await import("../js/engine.js");
+  const { seededRandom } = await import("../js/rng.js");
+  const heard = {};
+  globalThis.Capacitor = { Plugins: { App: { addListener: (name, fn) => { heard[name] = fn; return Promise.resolve({ remove() {} }); } } } };
+  localStore.set("trans.scena", "estate");
+  await openOnHome();
+  click("btnBots");
+  check(await until(() => prop("screenLobby", "hidden") === false), "per la fine disegnata la lobby non si apre");
+  const sent = [];
+  offlineLink.send = (msg) => { sent.push(msg.type); };
+
+  // Un round finito com'e' davvero il messaggio del tavolo, coi numeri di ogni prova. Di ognuno: nome,
+  // prese dichiarate e fatte, punti del round e in tutto. Le persone hanno un asterisco, la prima sei tu.
+  function finished(rows, { over = false, you = 0, round = {}, bonus = {}, ...state } = {}) {
+    const random = seededRandom(5);
+    const game = new Game(rows.map(([name], i) => ({ id: "f" + i, name: name.replace("*", ""), isBot: !name.endsWith("*") })), { mode: "fast", random });
+    while (game.phase !== Phase.ROUND_OVER) bots.act(game, game.currentActor(), random);
+    const snap = JSON.parse(JSON.stringify(game.snapshot(you === null ? null : "f" + you)));
+    Object.assign(snap.round, { kind: "normal", modifier: null, number: 3, total: 10, title: "7 carte" }, round);
+    snap.last_result.round = snap.round.number;
+    snap.last_trick = null; // se no l'ultima presa resta un attimo sul tavolo, e la fine aspetta
+    rows.forEach(([, bid, tricks, delta, total], i) => {
+      Object.assign(snap.last_result.rows[i], { bid, tricks, delta, total }, bonus[i] ? { bonus: bonus[i] } : {});
+      Object.assign(snap.players[i], { bid, tricks, score: total });
+    });
+    snap.standings = snap.players.map(({ id, name, score }) => ({ id, name, score })).sort((a, b) => b.score - a.score);
+    if (over) snap.phase = "game_over";
+    return { type: "state", screen: "game", room: "FINE", you: "f0", host: "f0", is_host: true, mode: "fast", chat: [], min_players: 2, max_players: 7, felt: null, game: snap, ...state };
+  }
+  const show = (state) => { created.length = 0; offlineHandlers.onMessage(state); return state; };
+  const drawn = (id = "resultOverlay") => prop(id, "hidden") === false && prop(id, "classes").has("con-finale");
+  const tableOpen = () => prop("resultOverlay", "classes").has("tabella");
+  /** La parola e la frase, i punti e la classifica. */
+  const read = () => `${words(pieces("fin-testa")[0])} | ${words(pieces("fin-giu")[0])}`;
+  const sfinge = (total) => ["La Sfinge", 1, 0, -5, total];
+  const luca = ["Luca*", 0, 0, 10, -40]; // sempre ultimo: completa il tavolo
+
+  // La parola, la frase, i punti e a che punto sei: singolare, plurale, zero, e «dalla», «dal», «dall'», «da».
+  const misere = { round: { kind: "misere", title: "A PERDERE · 5 carte" } };
+  for (const [rows, more, it, en] of [
+    [[["Mario*", 2, 2, 14, 30], sfinge(25)], {}, "Centrato! Hai dichiarato 2 prese e ne hai fatte 2. | +14 punti Sei in testa, con 5 punti di vantaggio.",
+      "Nailed it! You declared 2 tricks and took 2. | +14 points You're in the lead, 5 points ahead."],
+    [[["Mario*", 0, 0, 10, 26], sfinge(25)], {}, "Centrato! Hai dichiarato zero prese e non ne hai fatta nessuna. | +10 punti Sei in testa, con 1 punto di vantaggio.",
+      "Nailed it! You declared no tricks and took none. | +10 points You're in the lead, 1 point ahead."],
+    [[["Mario*", 1, 1, 12, 25], sfinge(25)], {}, "Centrato! Hai dichiarato 1 presa e ne hai fatta 1. | +12 punti Sei in testa, a pari punti.",
+      "Nailed it! You declared 1 trick and took 1. | +12 points You're tied for the lead."],
+    [[["Mario*", 0, 1, -5, 20], sfinge(25)], {}, "Mancato! Hai dichiarato zero prese e ne hai fatta 1. | −5 punti Sei al 2º posto, a 5 punti dalla Sfinge.",
+      "Missed! You declared no tricks and took 1. | −5 points You're 2nd, 5 points behind La Sfinge."],
+    [[["Mario*", 3, 0, -15, 24], ["Il Ragioniere", 1, 1, 12, 25], sfinge(40)], {}, "Mancato! Hai dichiarato 3 prese e non ne hai fatta nessuna. | −15 punti Sei al 3º posto, a 1 punto dal Ragioniere.",
+      "Missed! You declared 3 tricks and took none. | −15 points You're 3rd, 1 point behind Il Ragioniere."],
+    [[["Mario*", 1, 3, -10, 10], ["L'Oracolo", 0, 0, 10, 12], sfinge(40), ["Nonna Pina", 0, 0, 10, 40]], {}, "Mancato! Hai dichiarato 1 presa e ne hai fatte 3. | −10 punti Sei al 4º posto, a 2 punti dall'Oracolo.",
+      "Missed! You declared 1 trick and took 3. | −10 points You're 4th, 2 points behind L'Oracolo."],
+    // Chi ha i tuoi stessi punti sta al tuo stesso posto; «Nonna Pina» non ha l'articolo.
+    [[["Mario*", 1, 0, -1, 20], ["Nonna Pina", 0, 0, 10, 23], sfinge(20)], {}, "Mancato! Hai dichiarato 1 presa e non ne hai fatta nessuna. | −1 punto Sei al 2º posto, a 3 punti da Nonna Pina.",
+      "Missed! You declared 1 trick and took none. | −1 point You're 2nd, 3 points behind Nonna Pina."],
+    // Una persona resta «da», anche se si chiama come un bot.
+    [[["Mario*", 1, 1, 1, 20], ["La Sfinge*", 0, 0, 10, 23], luca], {}, "Centrato! Hai dichiarato 1 presa e ne hai fatta 1. | +1 punto Sei al 2º posto, a 3 punti da La Sfinge.",
+      "Nailed it! You declared 1 trick and took 1. | +1 point You're 2nd, 3 points behind La Sfinge."],
+    [[["Mario*", null, 0, 0, 20], sfinge(10)], misere, "Pulito! Nessuna presa, nessun punto perso. | 0 punti Sei in testa, con 10 punti di vantaggio.",
+      "Clean! No tricks, no points lost. | 0 points You're in the lead, 10 points ahead."],
+    [[["Mario*", null, 1, -5, 20], sfinge(10)], misere, "Ahi! Hai fatto 1 presa: toglie 5 punti. | −5 punti Sei in testa, con 10 punti di vantaggio.",
+      "Ouch! You took 1 trick: it costs 5 points. | −5 points You're in the lead, 10 points ahead."],
+    [[["Mario*", null, 3, -15, 20], sfinge(10)], misere, "Ahi! Hai fatto 3 prese: ognuna toglie 5 punti. | −15 punti Sei in testa, con 10 punti di vantaggio.",
+      "Ouch! You took 3 tricks: each one costs 5 points. | −15 points You're in the lead, 10 points ahead."],
+    [[["Mario*", null, 5, 25, 45], sfinge(10)], misere, "Cappotto! Le hai prese tutte: 25 punti in più. | +25 punti Sei in testa, con 35 punti di vantaggio.",
+      "Clean sweep! You took them all: 25 extra points. | +25 points You're in the lead, 35 points ahead."],
+  ]) {
+    show(finished(rows, more));
+    check(drawn() && read() === it, `fine round: «${read()}» invece di «${it}»`);
+    check(pieces("coriandoli").length === (/^(Centrato|Pulito|Cappotto)/.test(it) ? 1 : 0), `coriandoli con «${it.slice(0, 9)}»: ${pieces("coriandoli").length}`);
+    created.length = 0;
+    I18N.setLang("en");
+    check(read() === en, `fine round in inglese: «${read()}» invece di «${en}»`);
+    I18N.setLang("it");
+  }
+
+  // Intorno: ognuno con la sua faccia, il suo umore e la sua targhetta, tu per primo; la stella a chi ha il premio.
+  const four = [["Mario*", 2, 2, 24, 30], sfinge(25), ["Anna*", 1, 1, 11, 20], ["Il Ragioniere", 0, 2, -10, 15]];
+  show(finished(four, { bonus: { 0: 10 }, round: { modifier: "first_last" } }));
+  check(pieces("esito").map(words).join(" | ") === "Mario 2 su 2 +24 ★ | La Sfinge 0 su 1 −5 | Anna 1 su 1 +11 | Il Ragioniere 2 su 0 −10", `targhette: ${pieces("esito").map(words).join(" | ")}`);
+  check(pieces("esito").map((s) => s.className.split(" ").slice(1).filter((c) => c).join("+")).join() === "ok+suo,no+primo,ok,no+ultimo", `classi delle targhette: ${pieces("esito").map((s) => s.className)}`);
+  check(pieces("persona").slice(-4).map((s) => s.dataset.mood).join() === "sad,happy,sad,happy", `umori, tu per ultimo: ${pieces("persona").slice(-4).map((s) => s.dataset.mood)}`);
+  // La regola del round si legge sotto la frase, e allora nessuno dice la sua.
+  check(words(pieces("fin-testa")[0]).endsWith(I18N.t("res.first_last")) && pieces("fumetto").length === 0, `con la prima e l'ultima presa: ${words(pieces("fin-testa")[0])} / ${pieces("fumetto").length}`);
+  check(words(pieces("fin-cima")[0]).startsWith("Round 3 — 7 carte · "), `in alto: ${words(pieces("fin-cima")[0])}`);
+  show(finished(four, { you: 2 })); // chi guarda sta sempre per primo, gli altri da quello alla sua sinistra
+  check(pieces("esito").map((s) => words(s).split(/ \d/)[0]).join() === "Anna,Il Ragioniere,Mario,La Sfinge", `visto da un altro posto: ${pieces("esito").map(words)}`);
+
+  // Un bot dice la sua, mai una persona; round dopo round non sempre la stessa cosa.
+  const lines = new Set();
+  for (let number = 1; number <= 10; number++) {
+    show(finished([["Mario*", 1, 1, 11, 20], sfinge(9), ["Anna*", 1, 1, 11, 20], ["Il Ragioniere", 1, 1, 11, 15]], { round: { number } }));
+    check(pieces("fumetto").length === 1, `round ${number}: nuvolette ${pieces("fumetto").length}`);
+    lines.add(words(pieces("fumetto")[0]));
+  }
+  check(lines.size >= 3 && lines.has("I conti tornano."), `quello che dice il Ragioniere: ${[...lines]}`);
+  show(finished([["Mario*", 1, 1, 11, 20], ["Anna*", 1, 1, 11, 20], luca]));
+  check(drawn() && pieces("fumetto").length === 0, "a un tavolo di sole persone il gioco mette in bocca una frase a qualcuno");
+
+  // «1 carta», e all'ultimo round il pulsante dice che cosa viene dopo.
+  show(finished(four, { round: { number: 10, title: "1 carte" } }));
+  check(words(pieces("fin-cima")[0]) === "Round 10 — 1 carta", `round da una carta: ${words(pieces("fin-cima")[0])}`);
+  check(words(pieces("fin-avanti")[0]) === "Vedi com'è finita", `all'ultimo round il pulsante dice: ${words(pieces("fin-avanti")[0])}`);
+
+  // Un nome non diventa mai un pezzo di pagina.
+  show(finished([["Mario*", 1, 1, 11, 20], ["<img src=x>*", 1, 1, 11, 25], luca]));
+  check(drawn() && created.every((s) => !String(s.innerHTML).includes("<img")) && read().includes("da &lt;img src=x&gt;"), `un nome con del codice: ${read()}`);
+
+  // I pulsanti: avanti, e la tabella di sempre che si apre sopra e si richiude in quattro modi.
+  const last = show(finished(four));
+  check(words(pieces("fin-avanti")[0]) === "Prossimo round" && pieces("fin-altro").map(words).join() === "Tutti i punti", `pulsanti: ${pieces("fin-altro").map(words)}`);
+  pieces("fin-avanti")[0].onclick();
+  check(sent.splice(0).join() === "next_round", "«Prossimo round» non lo dice al tavolo");
+  const openScores = pieces("fin-altro")[0].onclick;
+  const tap = (id) => prop("resultOverlay", "onclick")({ target: element(id) });
+  check(!tableOpen(), "la tabella parte aperta");
+  for (const [how, close] of [["Chiudi", () => click("btnHideAllScores")], ["il tocco fuori", () => tap("resultOverlay")], ["il tocco sul disegno", () => tap("roundFinale")], ["il tasto indietro", () => heard.backButton({})]]) {
+    openScores();
+    check(tableOpen(), `«Tutti i punti» non apre la tabella (${how})`);
+    tap("resultTable");
+    check(tableOpen(), "toccando la tabella si chiude");
+    close();
+    check(!tableOpen() && drawn(), `${how} non chiude la tabella`);
+  }
+  // Quello che arriva intanto non rifa' il disegno (le animazioni ripartirebbero), e la tabella aperta resta aperta.
+  openScores();
+  show({ ...last, chat: [{ id: 1, player: "f2", name: "Anna", phrase: "ops" }] });
+  check(pieces("finale-ui").length === 0 && tableOpen(), "una frase in chat rifa' il disegno o chiude la tabella");
+  show({ ...last, game: { ...last.game, phase: "playing" } });
+  check(prop("resultOverlay", "hidden") === true && !tableOpen(), "al round dopo la tabella resta aperta");
+
+  // In ufficio e a chi guarda e basta: la tabella di sempre. Uscendo dall'ufficio torna il disegno.
+  show(last);
+  openScores();
+  click("btnOffice");
+  check(prop("resultOverlay", "hidden") === false && !drawn() && !tableOpen(), "in ufficio la fine del round e' ancora disegnata");
+  click("btnOffice");
+  check(drawn(), "uscendo dall'ufficio il disegno non torna");
+  show(finished(four, { you: null }));
+  check(prop("resultOverlay", "hidden") === false && !drawn() && created.filter((s) => /^<td>/.test(s.innerHTML)).length === 4, "chi guarda e basta non vede la tabella");
+  // Cambiando ambiente a round finito si ridisegna col nuovo.
+  show(last);
+  created.length = 0;
+  click("btnMenuStyle");
+  pieces("scene-btn").find((s) => s.dataset.value === "circolo").onclick();
+  check(pieces("scena-dietro").some((s) => s.innerHTML === SCENA.dietro("circolo", 0, "f-")) && drawn(), "cambiando ambiente la fine del round resta quella di prima");
+  click("btnCloseStyle");
+
+  /* La fine della partita: in grande chi ha vinto, gli altri dal secondo in giu'. */
+  const end = (rows, more = {}) => { show(finished(rows, { over: true, ...more })); return words(pieces("fin-testa")[0]); };
+  const plates = () => pieces("esito").map(words).join(" | ");
+  const total = (name, score) => [name, 1, 1, 11, score];
+  let head = end([total("Mario*", 54), total("Anna*", 40), total("La Sfinge", 42)]);
+  check(drawn("endOverlay") && prop("resultOverlay", "hidden") === true && head === "Hai vinto! 54 punti, 12 più di chi ti segue.", `partita vinta: ${head}`);
+  check(plates() === "Mario 1º posto 54 | La Sfinge 2º posto 42 | Anna 3º posto 40" && pieces("coriandoli").length === 1, `targhette a partita vinta: ${plates()}`);
+  check(words(pieces("fin-giu")[0]) === `54 punti ${I18N.t("end.same")}` && [...pieces("fin-avanti"), ...pieces("fin-altro")].map(words).join() === "Gioca di nuovo,Lobby,Home",
+        `sotto, a partita vinta: ${words(pieces("fin-giu")[0])} / ${[...pieces("fin-avanti"), ...pieces("fin-altro")].map(words)}`);
+  created.length = 0;
+  I18N.setLang("en");
+  check(words(pieces("fin-testa")[0]) === "You won! 54 points, 12 more than the next one." && plates().includes("La Sfinge 2nd place 42"), `partita vinta, in inglese: ${words(pieces("fin-testa")[0])} / ${plates()}`);
+  I18N.setLang("it");
+
+  head = end([total("Mario*", 40), total("Anna*", 41), total("La Sfinge", 60)]);
+  check(head === "Vince La Sfinge! 60 punti. Tu sei al 3º posto, con 40." && plates() === "La Sfinge 1º posto 60 | Anna 2º posto 41 | Mario 3º posto 40", `partita persa: ${head} / ${plates()}`);
+  check(pieces("coriandoli").length === 0 && pieces("esito").filter((s) => s.className.split(" ").includes("io")).map((s) => words(s).split(" ")[0]).join() === "Mario", "a partita persa: coriandoli, o non si vede qual e' la tua targhetta");
+  head = end([total("Mario*", 50), total("Anna*", 20), total("La Sfinge", 50)]);
+  check(head === "Pareggio! Vincono Mario e La Sfinge con 50 punti." && plates().startsWith("Mario 1º posto 50 | La Sfinge 1º posto 50") && pieces("coriandoli").length === 1, `pari in testa: ${head} / ${plates()}`);
+  head = end([total("Mario*", 20), total("Anna*", 50), total("La Sfinge", 50)]);
+  check(head === "Pareggio! Vincono Anna e La Sfinge con 50 punti." && pieces("coriandoli").length === 0, `pari fra gli altri: ${head}`);
+  head = end([total("Mario*", -5), total("Anna*", -20)]);
+  check(head === "Hai vinto! −5 punti, 15 più di chi ti segue.", `vinta sotto zero: ${head}`);
+  end(["Mario*", "Anna*", "Luca*", "La Sfinge", "Il Ragioniere"].map((name, i) => total(name, 50 - i)));
+  check(plates().includes("Anna 2º 49"), `in cinque le targhette sono strette, basta il posto: ${plates()}`);
+
+  // I pulsanti fanno quello che dicono. Chi non ospita puo' solo tornare in home.
+  const press = (cls, label) => pieces(cls).find((s) => words(s) === label).onclick();
+  end([total("Mario*", 54), total("Anna*", 40)]);
+  press("fin-avanti", "Gioca di nuovo");
+  press("fin-altro", "Lobby");
+  const asked = sent.splice(0).join();
+  check(asked === "rematch,new_game", `i pulsanti di fine partita: ${asked}`);
+  end([total("Mario*", 54), total("Anna*", 40)], { host: "f1", is_host: false });
+  check([...pieces("fin-avanti"), ...pieces("fin-altro")].map((s) => s.disabled).join() === "true,true,false" && words(pieces("fin-giu")[0]).endsWith(I18N.t("end.wait")),
+        `per chi non ospita: ${words(pieces("fin-giu")[0])}`);
+  press("fin-avanti", "Gioca di nuovo");
+  check(!sent.length, "chi non ospita fa ricominciare la partita");
+  press("fin-altro", "Home");
+  check(prop("screenHome", "hidden") === false && prop("endOverlay", "hidden") === true, "«Home» a fine partita non porta alla home");
+  delete globalThis.Capacitor;
+}
+
 function renderCampaignAgain() {
   click("btnCampHome");
   click("btnCampaign");
@@ -1963,6 +2253,7 @@ function renderCampaignAgain() {
   check(prop("climbPanel", "hidden") === false, "in home manca la fascia della scalata");
   check(prop("climbNow", "hidden") === true && prop("climbSub", "hidden") === false && text("climbSub").startsWith("Tre vite.") && text("climbCta") === "Gioca",
         `scalata nuova in home: ${text("climbSub")} / ${text("climbCta")}`);
+  check(text("climbShort") === "Otto tavoli e un duello" && html("climbLivesShort") === "", `scalata nuova, in una riga: ${text("climbShort")}`);
 
   // La mappa di una salita nuova: nove tavoli, il primo da giocare. Non si salva finche' non si gioca.
   created.length = 0;
@@ -2004,6 +2295,13 @@ function renderCampaignAgain() {
   // Il tavolo vero, giocato fino in fondo: arriva l'esito della scalata, non quello della campagna.
   const table = climbLink.table;
   check(table.seats.slice(1).map((x) => x.name).join() === "Nonna Pina,Zio Tonino,Il Ragioniere", "avversari della scalata sbagliati");
+  // La fine del round aspetta che l'ultima presa si sia vista; in alto porta anche i punti e le vite della salita.
+  while (table.game.phase !== "round_over") bots.act(table.game, table.game.currentActor());
+  created.length = 0;
+  table.broadcast();
+  check(prop("resultOverlay", "hidden") === true, "la fine del round copre l'ultima presa");
+  check(await until(() => prop("resultOverlay", "hidden") === false) && prop("resultOverlay", "classes").has("con-finale"), "alla scalata la fine del round non e' disegnata");
+  check(pieces("fin-cima").length === 1 && String(pieces("fin-cima")[0].innerHTML).endsWith(`<span>${html("chipGoal")}</span>`), `in alto alla fine del round: ${words(pieces("fin-cima")[0])}`);
   let guard = 0;
   while (!table.game.isOver) {
     if (++guard > 5000) throw new Error("il tavolo della scalata non finisce");
@@ -2052,6 +2350,7 @@ function renderCampaignAgain() {
   await openOnHome();
   check(saved().inTable === false && saved().lives === 2 && saved().phase === "offers", `app chiusa a meta' tavolo: ${JSON.stringify(saved())}`);
   check(text("climbNowText") === "Tavolo 4 di 8" && prop("climbNow", "hidden") === false && text("climbCta") === "Continua", `fascia con la salita in corso: ${text("climbNowText")}`);
+  check(text("climbShort") === "Tavolo 4 di 8" && html("climbLivesShort") === html("climbNowLives") && html("climbLivesShort") !== "", `salita in corso, in una riga: ${text("climbShort")}`);
 
   // Il Ripescaggio: un tavolo mancato per poco. Si usa (niente vita persa) o si rifiuta (una vita in meno).
   const ripe = { ...C.newRun("RIPE"), k: 3, lives: 2, owned: ["ferma"], actions: ["ripescaggio"], got: { ferma: 1 } };
@@ -2196,6 +2495,7 @@ function renderCampaignAgain() {
   localStore.set("trans.stats", JSON.stringify({ v: 1, climb: { played: 1, won: 0, best: 5, lives: 0 } }));
   await openOnHome();
   check(prop("climbNow", "hidden") === false && text("climbNowText") === "Record: 5 su 8", `il record in home: ${text("climbNowText")}`);
+  check(text("climbShort") === "Record: 5 su 8" && html("climbLivesShort") === "", `il record, in una riga: ${text("climbShort")}`);
 
   // Dati rovinati: la home si apre lo stesso, da una salita nuova.
   localStore.set("trans.climb", "{rotto");
@@ -2522,6 +2822,7 @@ function renderCampaignAgain() {
   check(await until(() => prop("resultOverlay", "hidden") === false), "il riepilogo dei punti non compare");
   check(prop("resultTitle", "textContent") === "Come si fanno i punti" && String(prop("tutorialNote", "textContent")).includes("Nonno Pino ha sbagliato")
         && prop("tutorialNote", "hidden") === false, `riepilogo: ${prop("resultTitle", "textContent")} / ${prop("tutorialNote", "textContent")}`);
+  check(!prop("resultOverlay", "classes").has("con-finale"), "alla mano guidata la fine del round e' il disegno, senza la spiegazione dei punti");
   check(prop("btnTutorialNext", "hidden") === false && prop("btnNextRound", "hidden") === true && prop("resultHint", "hidden") === true,
         "nel riepilogo della guida c'e' ancora «Prossimo round»");
   I18N.setLang("en");

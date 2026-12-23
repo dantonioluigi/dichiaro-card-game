@@ -55,8 +55,10 @@
     "home.bots": [null, "Game against the bots"],
     "home.bots_sub": [null, "10 or 20 rounds, 2 to 7 players"],
     "home.bots_hint": [null, "Works offline too."],
+    "home.play_sub": [null, "Against the bots, 10 or 20 rounds"],
     "home.special": [null, "Special game"],
     "home.special_sub": [null, "Joker, Escape, Fool and the odd modifier"],
+    "home.special_short": [null, "With Joker and Fool"],
     "home.join": [null, "Join"],
     "home.p2p_note": [null, "No-server version: games go straight from browser to browser."],
     "home.app_note": [null, "No account and no server: with friends you play phone to phone."],
@@ -214,6 +216,7 @@
     "camp.none": ["Nessuno", "None"],
     "camp.classic": ["Classico", "Classic"],
     "camp.mission_n": ["Missione {n} · {title}", "Mission {n} · {title}"],
+    "camp.mission_of": ["Missione {n} di {total}", "Mission {n} of {total}"],
     "camp.all_done": ["Tutte le missioni vinte", "Every mission won"],
     "camp.chapter_of": ["Capitolo {n} di {total}", "Chapter {n} of {total}"],
     "camp.chapters": [null, "Chapters"],
@@ -258,7 +261,7 @@
     ],
 
     /* la scalata */
-    "climb.kicker": [null, "Eight tables and a duel"],
+    "climb.kicker": ["Otto tavoli e un duello", "Eight tables and a duel"],
     "climb.title": [null, "The Climb"],
     "climb.kit_tal": [null, "Talismans"],
     "climb.kit_act": [null, "Action card"],
@@ -377,6 +380,7 @@
     "daily.new": [null, "New"],
     "daily.badges": [null, "Badges"],
     "daily.same_cards": [null, "Same cards for everyone"],
+    "daily.short": ["Uguale per tutti", "Same for everyone"],
     "daily.wait": ["Preparo la sfida…", "Preparing the challenge…"],
     "daily.failed": ["Non riesco a preparare la sfida. Riprova più tardi.", "Couldn't prepare the challenge. Try again later."],
     "daily.play": ["Gioca la sfida", "Play the challenge"],
@@ -647,7 +651,7 @@
 
     /* fine round e fine partita */
     "res.title": ["Round {n} — {title}", "Round {n} — {title}"],
-    "res.next": [null, "Next round"],
+    "res.next": ["Prossimo round", "Next round"],
     "res.hint": [
       "Se nessuno tocca niente, il round successivo parte da solo.",
       "If nobody touches anything, the next round starts by itself.",
@@ -664,11 +668,11 @@
     "tbl.round": ["Round", "Round"],
     "tbl.total": ["Totale", "Total"],
     "tbl.points": ["Punti", "Points"],
-    "end.title": [null, "Game over"],
+    "end.title": ["Partita finita", "Game over"],
     "end.winner": ["Vince {name} con {points} punti", "{name} wins with {points} points"],
     "end.winners": ["Vincono {names} con {points} punti", "{names} win with {points} points"],
     "log.game_over": ["Partita finita. {winner}.", "Game over. {winner}."],
-    "end.rematch": [null, "Play again"],
+    "end.rematch": ["Gioca di nuovo", "Play again"],
     "end.lobby": [null, "Back to the lobby"],
     "end.wait": ["Aspetta che l'host decida se rigiocare.", "Wait for the host to decide whether to play again."],
     "end.same": [
@@ -679,6 +683,59 @@
       "Per rigiocare servono almeno {n} giocatori: passa dalla lobby.",
       "To play again you need at least {n} players: go through the lobby.",
     ],
+
+    /* la fine del round e della partita, disegnate nella scena */
+    "fin.hit": ["Centrato!", "Nailed it!"],
+    "fin.miss": ["Mancato!", "Missed!"],
+    "fin.clean": ["Pulito!", "Clean!"],
+    "fin.sweep": ["Cappotto!", "Clean sweep!"],
+    "fin.ouch": ["Ahi!", "Ouch!"],
+    "fin.said_zero": ["Hai dichiarato zero prese", "You declared no tricks"],
+    "fin.said_one": ["Hai dichiarato 1 presa", "You declared 1 trick"],
+    "fin.said": ["Hai dichiarato {n} prese", "You declared {n} tricks"],
+    "fin.took_zero": [" e non ne hai fatta nessuna.", " and took none."],
+    "fin.took_one": [" e ne hai fatta 1.", " and took 1."],
+    "fin.took": [" e ne hai fatte {n}.", " and took {n}."],
+    "fin.clean_sub": ["Nessuna presa, nessun punto perso.", "No tricks, no points lost."],
+    "fin.sweep_sub": ["Le hai prese tutte: {points} punti in più.", "You took them all: {points} extra points."],
+    "fin.ouch_one": ["Hai fatto 1 presa: toglie 5 punti.", "You took 1 trick: it costs 5 points."],
+    "fin.ouch_sub": ["Hai fatto {n} prese: ognuna toglie 5 punti.", "You took {n} tricks: each one costs 5 points."],
+    "fin.points_one": ["punto", "point"],
+    "fin.points": ["punti", "points"],
+    "fin.of": ["{n} su {bid}", "{n} of {bid}"],
+    "fin.tricks_one": ["{n} presa", "{n} trick"],
+    "fin.tricks": ["{n} prese", "{n} tricks"],
+    "fin.first": ["Sei in testa, con {n} punti di vantaggio.", "You're in the lead, {n} points ahead."],
+    "fin.first_one": ["Sei in testa, con 1 punto di vantaggio.", "You're in the lead, 1 point ahead."],
+    "fin.first_tie": ["Sei in testa, a pari punti.", "You're tied for the lead."],
+    // {from}: «dalla Sfinge», «da Anna» (app.js, behind); in inglese il nome e basta.
+    "fin.behind": ["Sei al {pos} posto, a {n} punti {from}.", "You're {pos}, {n} points behind {from}."],
+    "fin.behind_one": ["Sei al {pos} posto, a 1 punto {from}.", "You're {pos}, 1 point behind {from}."],
+    "fin.all": ["Tutti i punti", "All the scores"],
+    "fin.last": ["Vedi com'è finita", "See how it ended"],
+    "fin.won": ["Hai vinto!", "You won!"],
+    "fin.tie": ["Pareggio!", "It's a tie!"],
+    "fin.wins": ["Vince {name}!", "{name} wins!"],
+    "fin.won_sub": ["{points} punti, {n} più di chi ti segue.", "{points} points, {n} more than the next one."],
+    "fin.lost_sub": ["{points} punti. Tu sei al {pos} posto, con {mine}.", "{points} points. You're {pos}, with {mine}."],
+    "fin.place": ["{pos} posto", "{pos} place"],
+    "fin.lobby": ["Lobby", "Lobby"],
+    "fin.home": ["Home", "Home"],
+    // Cosa dice un bot quando il round gli e' andato bene, o male.
+    "fin.sapevo": ["Lo sapevo!", "Knew it!"],
+    "fin.previsto": ["Come previsto.", "Just as planned."],
+    "fin.ragioniere_ok": ["I conti tornano.", "It all adds up."],
+    "fin.ragioniere_no": ["I conti non tornano…", "That doesn't add up…"],
+    "fin.professoressa_ok": ["Dieci e lode!", "Full marks!"],
+    "fin.professoressa_no": ["Tutto da ripassare…", "Back to the books…"],
+    "fin.postino_ok": ["Consegnato!", "Delivered!"],
+    "fin.postino_no": ["Indirizzo sbagliato…", "Wrong address…"],
+    "fin.oracolo_ok": ["L'avevo previsto.", "I saw it coming."],
+    "fin.oracolo_no": ["Non l'avevo previsto…", "Didn't see that coming…"],
+    "fin.ingegnere_ok": ["Calcolo esatto.", "Precisely calculated."],
+    "fin.ingegnere_no": ["Errore di calcolo…", "Miscalculation…"],
+    "fin.pina_ok": ["Che vi dicevo?", "What did I tell you?"],
+    "fin.pina_no": ["Santa pazienza…", "Oh, give me patience…"],
 
     /* mano guidata: il tutorial (site/js/tutorial.js) */
     "tut.guide": ["Mano guidata", "Guided hand"],
@@ -871,6 +928,9 @@
     /* etichette */
     ["Partita veloce (10 round)", "Fast game (10 rounds)"],
     ["Partita lunga (20 round)", "Long game (20 rounds)"],
+    // Il motore scrive «1 carte»: qui si legge al singolare.
+    ["{kind} · 1 carte", "{kind} · 1 card", "{kind} · 1 carta"],
+    ["1 carte", "1 card", "1 carta"],
     ["{kind} · {cards} carte", "{kind} · {cards} cards"],
     ["{cards} carte", "{cards} cards"],
     ["Normale", "Normal"],
@@ -1017,7 +1077,7 @@
       for (const name of item.names) {
         const value = match.groups[name];
         if (name === "card") parts[name] = cardText(value, mattoAs);
-        else parts[name] = en && depth < 2 && TRANSLATED_PARTS.has(name) ? translate(value, depth + 1) : value;
+        else parts[name] = depth < 2 && TRANSLATED_PARTS.has(name) ? translate(value, depth + 1) : value;
       }
       return fill(en ? item.en : item.show, parts, false);
     }

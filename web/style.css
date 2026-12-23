@@ -49,6 +49,31 @@
   --panel-line-hi: #2a4a3c;
   /* il bordo dei campi di testo: almeno 3:1 sia sul campo sia sul pannello */
   --field-line: #5f8574;
+  /* luci e ombre delle pagine: la luce in cima, l'alone dietro al biglietto del giorno, e gli
+     scuri trasparenti di barra, tasti vuoti, righe e veli (in terna rgb) */
+  --page-top: #17322a;
+  --glow-rgb: 29 61 49;
+  --bar-rgb: 6 12 10;
+  --well-rgb: 8 20 16;
+  --pit-rgb: 5 16 12;
+  --veil-rgb: 4 10 8;
+  --panel-bg: linear-gradient(180deg, rgba(27, 49, 40, .92), rgba(19, 36, 30, .92));
+  --tile-light: #24463a; /* la luce nelle caselle delle icone e nei medaglioni aperti */
+  /* le cose spente: missioni chiuse, stelle mancate, traguardi e distintivi da prendere */
+  --lock-line: #3d5c4f;
+  --lock-ink: #8aa396;
+  --star-off: #6b7d73;
+  --unlit: #0f1d18;
+  --unlit-line: #1d3229;
+  --unlit-ink: #46685a;
+  --unlit-dim: #2f4a3f;
+  --day-on: #1f3a2f; /* i giorni gia' giocati, nel mese */
+  /* gli inchiostri del biglietto del giorno, sulla carta d'avorio */
+  --paper-ink: #3a3226;
+  --paper-dim: #5c5240;
+  --paper-label: #7a5a1c;
+  --paper-red: #8f2a1d;
+  --paper-done: #7a5205;
   /* le targhette dei giocatori, al tavolo e nell'anteprima di Personalizza */
   --plate: rgba(5, 16, 12, .82);
   --plate-line: rgb(var(--brass-rgb) / .22);
@@ -150,6 +175,12 @@
 
 * { box-sizing: border-box; }
 
+/* Finche' app.js non sa che ambiente e che lingua usare la pagina resta vuota (il colore e' quello della
+   finestra dell'app): se no per un attimo si vede quella sbagliata. Se app.js non parte, compare lo stesso. */
+.attesa { background: #0b1512; }
+.attesa body { animation: attesa 0s 3s both; }
+@keyframes attesa { from { visibility: hidden; } to { visibility: visible; } }
+
 /* Le classi qui sotto impostano display: flex/grid, che da solo vincerebbe
    sul display: none dello user agent. Senza questo, schermate e overlay
    nascosti resterebbero tutti visibili insieme. */
@@ -158,7 +189,7 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: radial-gradient(120% 90% at 50% 0%, #17322a 0%, var(--bg) 55%, var(--bg-deep) 100%);
+  background: radial-gradient(120% 90% at 50% 0%, var(--page-top) 0%, var(--bg) 55%, var(--bg-deep) 100%);
   color: var(--ink);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
@@ -189,7 +220,7 @@ h1, h2 { font-family: var(--font-display); }
   display: inline-block; padding: .1rem .6rem; border-radius: 999px;
   border: 1px solid transparent; font-size: var(--fs-small); white-space: nowrap;
 }
-.pill.line { border-color: rgb(var(--brass-rgb) / .3); background: rgba(8, 20, 16, .6); color: var(--ink-soft); }
+.pill.line { border-color: rgb(var(--brass-rgb) / .3); background: rgb(var(--well-rgb) / .6); color: var(--ink-soft); }
 .pill.gold { background: var(--gold-grad); color: var(--on-gold); font-weight: 700; }
 .pill.ivory { background: linear-gradient(160deg, var(--ivory), var(--card-face)); color: var(--on-gold); font-weight: 700; }
 
@@ -205,7 +236,7 @@ h1, h2 { font-family: var(--font-display); }
 .topbar {
   display: flex; align-items: center; gap: .9rem;
   padding: .5rem 1rem;
-  background: linear-gradient(180deg, rgba(6, 12, 10, .92), rgba(6, 12, 10, .55));
+  background: linear-gradient(180deg, rgb(var(--bar-rgb) / .92), rgb(var(--bar-rgb) / .55));
   border-bottom: 1px solid rgb(var(--brass-rgb) / .14);
   flex: none;
 }
@@ -296,7 +327,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 }
 .primary:disabled { opacity: .45; cursor: not-allowed; filter: saturate(.6); }
 
-.ghost { background: rgba(8, 20, 16, .6); color: var(--ink); border-color: var(--brass-line); }
+.ghost { background: rgb(var(--well-rgb) / .6); color: var(--ink); border-color: var(--brass-line); }
 .ghost:hover:not(:disabled) { border-color: var(--gold-dim); color: var(--gold); }
 .ghost:active:not(:disabled) { transform: translateY(1px); }
 .ghost:disabled { opacity: .45; cursor: not-allowed; }
@@ -334,7 +365,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .tile-icon {
   width: 44px; height: 44px; flex: none; border-radius: var(--r-btn);
   display: grid; place-items: center; color: var(--gold);
-  background: radial-gradient(circle at 50% 30%, #24463a, var(--panel));
+  background: radial-gradient(circle at 50% 30%, var(--tile-light), var(--panel));
   border: 1px solid var(--gold-dim);
 }
 .tile-icon svg { width: 24px; height: 24px; }
@@ -382,7 +413,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
    le note): qui si mettono in fila con la scheda del nome in mezzo. */
 .hero { display: contents; }
 .hero h1 {
-  order: 0; margin: 0;
+  order: 0; margin: 0; text-transform: uppercase;
   font-size: clamp(2.3rem, 4.6vw, 3.2rem); font-weight: 700; letter-spacing: .1em; line-height: 1;
   background: var(--foil); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .55));
@@ -406,7 +437,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .home-main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 
 .panel {
-  background: linear-gradient(180deg, rgba(27, 49, 40, .92), rgba(19, 36, 30, .92));
+  background: var(--panel-bg);
   border: 1px solid var(--panel-line);
   border-radius: var(--r-panel);
   padding: 1.1rem 1.2rem;
@@ -501,7 +532,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .seat-row {
   display: flex; align-items: center; gap: .6rem; min-width: 0; height: 52px;
   padding: .3rem .3rem .3rem .45rem; border-radius: var(--r-btn);
-  background: rgba(5, 16, 12, .6); border: 1px solid rgb(var(--brass-rgb) / .18);
+  background: rgb(var(--pit-rgb) / .6); border: 1px solid rgb(var(--brass-rgb) / .18);
 }
 .seat-row .avatar { --size: 30px; }
 .seat-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
@@ -954,7 +985,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .special-option {
   display: flex; align-items: center; gap: .7rem; width: 100%; margin: 0;
   padding: .55rem .7rem; border-radius: var(--r-btn); text-align: left;
-  background: rgba(8, 20, 16, .55); border: 1px solid var(--panel-line);
+  background: rgb(var(--well-rgb) / .55); border: 1px solid var(--panel-line);
   color: var(--ink-dim); cursor: pointer; font: inherit;
   transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
 }
@@ -982,7 +1013,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 
 .sidebar {
   border-left: 1px solid rgb(var(--brass-rgb) / .14);
-  background: rgba(6, 12, 10, .55);
+  background: rgb(var(--bar-rgb) / .55);
   display: flex; flex-direction: column; min-height: 0; padding: .8rem; gap: .7rem;
 }
 
@@ -1074,7 +1105,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 
 .overlay {
   position: fixed; inset: 0; z-index: 50;
-  background: radial-gradient(60% 70% at 50% 45%, rgb(var(--brass-rgb) / .07), rgba(4, 10, 8, .84) 70%);
+  background: radial-gradient(60% 70% at 50% 45%, rgb(var(--brass-rgb) / .07), rgb(var(--veil-rgb) / .84) 70%);
   backdrop-filter: blur(4px);
   display: flex; align-items: center; justify-content: center;
   padding: calc(1rem + var(--safe-top)) calc(1rem + var(--safe-right))
@@ -1202,17 +1233,17 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 }
 .camp-mission.open .m-disc {
   color: var(--gold); border: 1px solid var(--gold-dim);
-  background: radial-gradient(circle at 50% 30%, #24463a, var(--panel));
+  background: radial-gradient(circle at 50% 30%, var(--tile-light), var(--panel));
   box-shadow: var(--shadow-1);
 }
-.camp-mission.locked .m-disc { color: var(--ink-faint); background: var(--panel); border: 1px dashed #3d5c4f; }
+.camp-mission.locked .m-disc { color: var(--ink-faint); background: var(--panel); border: 1px dashed var(--lock-line); }
 .camp-mission:disabled { cursor: not-allowed; }
 .camp-mission:hover:not(:disabled) .m-disc, .camp-mission:focus-visible .m-disc { transform: translateY(-3px); }
 .camp-mission .m-stars { min-height: 1.1em; font-size: var(--fs-small); letter-spacing: .12em; color: var(--gold); line-height: 1.1; }
 .camp-mission.now .m-stars { font-size: var(--fs-label); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .camp-mission .m-title { font-size: var(--fs-small); line-height: 1.15; }
 .camp-mission.now .m-title { font-weight: 700; }
-.camp-mission.locked .m-title { color: #8aa396; }
+.camp-mission.locked .m-title { color: var(--lock-ink); }
 
 /* In fondo al sentiero: il tavolo che si vince col capitolo. */
 .camp-prize { --disc: 46px; }
@@ -1248,7 +1279,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .camp-tabs {
   display: flex; gap: .3rem; width: fit-content; max-width: 100%; overflow-x: auto;
   margin: .3rem auto 1.2rem; padding: 4px; border-radius: 999px;
-  background: rgba(6, 12, 10, .75); border: 1px solid var(--panel-line);
+  background: rgb(var(--bar-rgb) / .75); border: 1px solid var(--panel-line);
 }
 .camp-tabs button {
   position: relative; min-width: var(--tap);
@@ -1307,7 +1338,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .deck-badge {
   position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%;
   display: grid; place-items: center; color: var(--gold);
-  background: rgba(5, 16, 12, .78); border: 1px solid var(--gold-dim);
+  background: rgb(var(--pit-rgb) / .78); border: 1px solid var(--gold-dim);
 }
 .deck-badge svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .reward-decks li.got .deck-badge { color: var(--on-gold); background: var(--gold-grad); }
@@ -1375,7 +1406,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 }
 .result-stars li.lit { color: var(--ink); }
 .result-stars svg { width: 52px; height: 52px; overflow: visible; animation: fade .3s ease-out .9s backwards; }
-.result-stars path { fill: none; stroke: #6b7d73; stroke-width: 1; stroke-linejoin: round; }
+.result-stars path { fill: none; stroke: var(--star-off); stroke-width: 1; stroke-linejoin: round; }
 .result-stars .lit path { fill: #e8c462; stroke: #fff2ad; }
 .result-stars .lit svg {
   filter: drop-shadow(0 0 10px rgb(var(--brass-rgb) / .55));
@@ -1389,7 +1420,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .result-rank {
   list-style: none; margin: 0; padding: .55rem .8rem;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .15rem 1.2rem;
-  border-radius: var(--r-btn); background: rgba(5, 16, 12, .6); border: 1px solid var(--panel-line);
+  border-radius: var(--r-btn); background: rgb(var(--pit-rgb) / .6); border: 1px solid var(--panel-line);
   font-size: var(--fs-small); color: var(--ink-soft);
 }
 .result-rank[hidden] { display: none; }
@@ -1550,7 +1581,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 #styleCards .ghost .lk {
   position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%;
   display: grid; place-items: center; color: var(--gold);
-  background: rgba(5, 16, 12, .78); border: 1px solid var(--gold-dim);
+  background: rgb(var(--pit-rgb) / .78); border: 1px solid var(--gold-dim);
 }
 #styleCards .ghost .lk svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 /* Il tratteggio e' un outline come l'anello di focus: chi naviga da tastiera vede l'anello, non il tratteggio. */
@@ -1581,7 +1612,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .daily {
   overflow-y: auto; padding: 1rem 1rem 2rem;
   padding-left: calc(1rem + var(--safe-left)); padding-right: calc(1rem + var(--safe-right));
-  background: radial-gradient(60% 90% at 25% 40%, rgba(29, 61, 49, .9) 0%, transparent 70%);
+  background: radial-gradient(60% 90% at 25% 40%, rgb(var(--glow-rgb) / .9) 0%, transparent 70%);
 }
 .daily > * { max-width: 960px; margin-left: auto; margin-right: auto; }
 .daily-body {
@@ -1608,17 +1639,17 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   gap: 2px; border-right: 2px dashed rgba(60, 45, 20, .3); border-radius: var(--r-panel) 0 0 var(--r-panel); background: rgba(184, 51, 44, .07);
 }
 .stub-weekday, .stub-month { font-size: var(--fs-label); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
-.stub-weekday { color: #8f2a1d; }
+.stub-weekday { color: var(--paper-red); }
 .stub-month { color: #5c4a2a; }
 .stub-day { font-family: var(--font-display); font-size: 3.6rem; font-weight: 700; line-height: 1; }
 .ticket-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 1.1rem 1.3rem 1.1rem 1.2rem; }
-.ticket .eyebrow { color: #7a5a1c; }
+.ticket .eyebrow { color: var(--paper-label); }
 .ticket h3 { margin: .1rem 0 0; font-family: var(--font-display); font-size: var(--fs-chapter); font-weight: 600; line-height: 1.1; }
-.ticket-meta { margin: .25rem 0 0; font-size: var(--fs-small); color: #5c5240; }
-.ticket-wait { margin: 1rem 0; color: #7a5a1c; }
+.ticket-meta { margin: .25rem 0 0; font-size: var(--fs-small); color: var(--paper-dim); }
+.ticket-wait { margin: 1rem 0; color: var(--paper-label); }
 .ticket-goals { margin: .6rem 0 .8rem; padding-top: .6rem; border-top: 1px solid rgba(60, 45, 20, .18); }
-.ticket .mission-goals { margin: .1rem 0 .45rem; font-size: var(--fs-text); color: #3a3226; }
-.ticket .mission-goals li.done { color: #7a5205; }
+.ticket .mission-goals { margin: .1rem 0 .45rem; font-size: var(--fs-text); color: var(--paper-ink); }
+.ticket .mission-goals li.done { color: var(--paper-done); }
 #ticketGoal { font-size: var(--fs-text); font-weight: 700; color: var(--card-black); }
 .ticket-notes { list-style: none; padding: 0; margin: .3rem 0 0; display: flex; flex-direction: column; gap: .3rem; }
 .ticket-notes li {
@@ -1645,7 +1676,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .day-n { font-size: var(--fs-small); line-height: 1; }
 .day-stars { font-size: var(--fs-label); letter-spacing: 1px; line-height: 1; color: var(--gold); }
 .day:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--gold-dim); }
-.day.played { background: #1f3a2f; color: var(--ink); font-weight: 700; }
+.day.played { background: var(--day-on); color: var(--ink); font-weight: 700; }
 .day.today { background: var(--gold-grad); color: var(--on-gold); font-weight: 700; }
 .day.today .day-stars { color: #5e3d05; }
 .day.selected { box-shadow: 0 0 0 2px var(--gold); }
@@ -1701,13 +1732,13 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .badge-disc .ring circle { fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round; }
 .badge-month { font-size: var(--fs-small); font-weight: 600; line-height: 1.2; }
 .badge-caption { max-width: 100%; padding: 0 .15rem; font-size: var(--fs-label); line-height: 1.2; text-align: center; color: var(--ink-dim); }
-.badge-cell.before .badge-disc::before, .badge-cell.future .badge-disc::before { background: #0f1d18; box-shadow: inset 0 0 0 1px #1d3229; }
-.badge-cell.before .motif, .badge-cell.future .motif { color: #2f4a3f; }
+.badge-cell.before .badge-disc::before, .badge-cell.future .badge-disc::before { background: var(--unlit); box-shadow: inset 0 0 0 1px var(--unlit-line); }
+.badge-cell.before .motif, .badge-cell.future .motif { color: var(--unlit-dim); }
 .badge-cell.before .badge-caption, .badge-cell.future .badge-caption { color: var(--ink-faint); }
 .badge-cell.none .badge-disc::before {
   background: #16261f; box-shadow: inset 0 0 0 1px #0a1310, inset 0 0 0 5px #16261f, inset 0 0 0 6px #24392f;
 }
-.badge-cell.none .motif { color: #46685a; }
+.badge-cell.none .motif { color: var(--unlit-ink); }
 .badge-cell.ongoing .badge-disc::before { background: var(--panel); box-shadow: inset 0 0 0 1px var(--panel-line-hi); }
 .badge-cell.ongoing .motif { color: var(--ink-dim); }
 .badge-cell.ongoing .badge-caption { color: var(--gold); font-weight: 700; }
@@ -1752,7 +1783,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .stats-sheet { width: min(860px, 96vw); }
 .stats-head { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem .8rem; }
 .stats-head h2 { flex: 1; margin: 0; }
-.stats-tabs { display: flex; gap: .25rem; padding: .2rem; border-radius: 999px; border: 1px solid var(--panel-line-hi); background: rgba(8, 20, 16, .5); }
+.stats-tabs { display: flex; gap: .25rem; padding: .2rem; border-radius: 999px; border: 1px solid var(--panel-line-hi); background: rgb(var(--well-rgb) / .5); }
 .stats-tab { min-height: 40px; padding: .35rem 1rem; border-radius: 999px; border-color: transparent; background: none; font-size: var(--fs-small); font-weight: 600; }
 .stats-tab.active { background: var(--gold-grad); color: var(--on-gold); }
 .tab-count { font-variant-numeric: tabular-nums; opacity: .75; }
@@ -1760,7 +1791,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .55rem; }
 .stat {
   display: flex; flex-direction: column; gap: .1rem; min-width: 0; padding: .65rem .85rem;
-  border-radius: var(--r-btn); border: 1px solid var(--panel-line); background: rgba(8, 20, 16, .45);
+  border-radius: var(--r-btn); border: 1px solid var(--panel-line); background: rgb(var(--well-rgb) / .45);
 }
 .stat-head { margin-bottom: .2rem; font-size: var(--fs-small); font-weight: 700; color: var(--ink); }
 .stat-num {
@@ -1775,7 +1806,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .ach.done { border-color: rgb(var(--brass-rgb) / .2); background: rgb(var(--brass-rgb) / .06); }
 .ach-disc {
   --size: 46px; --glyph: .38; font-family: var(--font-display); font-weight: 700;
-  background: #0f1d18; box-shadow: inset 0 0 0 1px #1d3229, inset 0 0 0 5px #0f1d18, inset 0 0 0 6px #1d3229; color: #46685a;
+  background: var(--unlit); box-shadow: inset 0 0 0 1px var(--unlit-line), inset 0 0 0 5px var(--unlit), inset 0 0 0 6px var(--unlit-line); color: var(--unlit-ink);
 }
 .ach-disc.long { --glyph: .27; }
 .ach.done .ach-disc {
@@ -2409,7 +2440,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 }
 [data-mode="office"] .brand { letter-spacing: 0; font-size: 1rem; font-weight: 600; }
 [data-mode="office"] .hero h1 {
-  letter-spacing: 0; font-size: clamp(2rem, 6vw, 3rem); font-weight: 600;
+  text-transform: none; letter-spacing: 0; font-size: clamp(2rem, 6vw, 3rem); font-weight: 600;
 }
 [data-mode="office"] .tagline.small { display: none; }
 [data-mode="office"] .home,
@@ -2650,7 +2681,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .slot .tile-icon { width: 46px; height: 46px; }
 .slot .tile-icon svg { width: 26px; height: 26px; }
 .slot-name { font-size: var(--fs-label); line-height: 1.15; color: var(--ink-soft); text-wrap: balance; }
-.slot.empty .tile-icon { background: none; border: 1px dashed #3d5c4f; color: var(--ink-faint); }
+.slot.empty .tile-icon { background: none; border: 1px dashed var(--lock-line); color: var(--ink-faint); }
 .slot.empty .slot-name { color: var(--ink-faint); }
 /* la carta azione e' una carta: avorio, come le pillole d'avorio dell'obiettivo */
 .slot.action .tile-icon, .offer.action .tile-icon {
@@ -2757,7 +2788,7 @@ button.chip.goal.static::after { display: none; }
 /* --- fine salita --- */
 #climbEnd .result-body { grid-template-columns: minmax(0, 1fr); }
 .end-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
-.end-stat { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .6rem .5rem; border-radius: var(--r-btn); background: rgba(5, 16, 12, .6); border: 1px solid var(--panel-line); text-align: center; }
+.end-stat { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .6rem .5rem; border-radius: var(--r-btn); background: rgb(var(--pit-rgb) / .6); border: 1px solid var(--panel-line); text-align: center; }
 .end-stat b { font-family: var(--font-display); font-size: 1.7rem; line-height: 1.1; color: var(--ink); }
 .end-stat .eyebrow { text-align: center; }
 .end-tal { display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap; }
@@ -2771,7 +2802,7 @@ button.chip.goal.static::after { display: none; }
 
 .kit-mini { display: none; }
 .mini-slot { padding: 0; border: 0; background: none; color: var(--gold); }
-.mini-slot.empty .tile-icon { background: none; border: 1px dashed #3d5c4f; color: var(--ink-faint); }
+.mini-slot.empty .tile-icon { background: none; border: 1px dashed var(--lock-line); color: var(--ink-faint); }
 .mini-slot.action .tile-icon { background: linear-gradient(160deg, var(--ivory), var(--card-face)); color: var(--on-gold); border-color: rgba(0, 0, 0, .25); }
 .mini-sep { width: 1px; height: 20px; margin: 0 .15rem; background: var(--panel-line-hi); }
 
@@ -2968,8 +2999,9 @@ button.chip.goal.static::after { display: none; }
 
 /* Fuori dalla scena i suoi pezzi non ci sono. */
 .scena-dietro, .scena-tavolo, .gente, .insegna, .posto-mio, .tondi, .velo, .menu-tondo, .menu-stanza, .menu-solo, .chiudi, .preview-scene,
+.home-scena, .modo, .con-amici, .amici-via, .matita, .finale, .chiudi-tabella,
 .player-seat .fan, .player-seat .tok, .player-seat .tocca, .card .ix, .card .pip, .card .busto { display: none; }
-.targa { display: contents; }
+.targa, .home-ui, .home-note { display: contents; }
 .seat-title.via { display: none; }
 
 /* --- i colori --- */
@@ -2982,6 +3014,7 @@ button.chip.goal.static::after { display: none; }
   --sole: #ffcf33; --sole-ink: #1d2f66; --sole-giu: #d28a12; --vivo: #ff5b47; --vivo-ink: #fff; --vivo-giu: #b32f24;
   --numero: #ffd84a; --chiaro: #fff;
   --foglio: linear-gradient(160deg, #ffffff, #f6f1e4); --nero: #17264f; --rosso: #e0402f; --filetto: rgba(20, 40, 90, .24);
+  --titolo: #ffe04f; --titolo-giu: #c2412f; --tondo: #ff8a72; --tondo-bordo: #fff; --barra: #2f77cf; --wood-a: #fffdf6; --wood-b: #e4ebf8; --wood-c: #c3d2ee;
 }
 [data-scena="circolo"], [data-scena="circolo"] [data-felt="classico"] {
   --display: "Bodoni Moda", Georgia, serif; --testo: "Titillium Web", "Segoe UI", system-ui, sans-serif;
@@ -2991,6 +3024,7 @@ button.chip.goal.static::after { display: none; }
   --sole: linear-gradient(#5b2a20, #37140f); --sole-ink: #ffe3a0; --sole-giu: transparent; --vivo: linear-gradient(#ffe39a, #eab23f); --vivo-ink: #2a160c; --vivo-giu: #9c6b26;
   --numero: #ffe3a0; --chiaro: #fff6df;
   --foglio: linear-gradient(160deg, #fffdf6, #f4ead3); --nero: #1d1a22; --rosso: #c8332b; --filetto: rgba(60, 35, 15, .36);
+  --titolo: #ffd772; --titolo-giu: #8c5a17; --tondo: #b04a35; --tondo-bordo: #ffd772; --barra: #1f8a5c; --wood-a: #b5733f; --wood-b: #8a4f2b; --wood-c: #54301c;
 }
 /* I tavoli vinti nella campagna cambiano il piano in tutti e due gli ambienti. */
 [data-scena="estate"][data-felt="notte"], [data-scena="estate"] [data-felt="notte"] { --p1: #5a64c8; --p2: #353c98; --p3: #21276d; --p4: #131644; --mb: #15184a; --mz: #4b56b8; --buio: 13 15 52; }
@@ -2999,6 +3033,9 @@ button.chip.goal.static::after { display: none; }
 [data-scena="circolo"][data-felt="notte"], [data-scena="circolo"] [data-felt="notte"] { --p1: #5b8bd0; --p2: #34609f; --p3: #1c3a6b; --p4: #0c1f42; --mb: #0b1a38; --mz: #1c3a6b; --buio: 7 18 42; }
 [data-scena="circolo"][data-felt="bordeaux"], [data-scena="circolo"] [data-felt="bordeaux"] { --p1: #cc5a6e; --p2: #a03448; --p3: #6e1d2f; --p4: #3d0d1a; --mb: #350b16; --mz: #6e1d2f; --buio: 44 8 18; }
 [data-scena="circolo"][data-felt="oro"], [data-scena="circolo"] [data-felt="oro"] { --p1: #6a5b3a; --p2: #463b27; --p3: #282115; --p4: #14100a; --mb: #110d07; --mz: #282115; --buio: 16 12 6; }
+
+/* I campioni dei tavoli (premi della campagna, vetrina dei mazzi) hanno il piano della scena. */
+[data-scena], [data-scena] [data-felt] { --felt-light: var(--p1); --felt-a: var(--p2); --felt-mid: var(--p3); --felt-b: var(--p4); }
 
 /* --- le misure --- */
 
@@ -3026,15 +3063,15 @@ button.chip.goal.static::after { display: none; }
 @property --nr { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --nb { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --nl { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --m { syntax: "<length>"; inherits: true; initial-value: 0px; }
 
 [data-scena] .game:not(.tut) { grid-template-rows: minmax(0, 1fr); }
 /* --n*: quanto lo schermo e' coperto ai bordi; conta solo quando la scena arriva fino ai bordi. */
+[data-scena] :is(.table-area, .home, .finale) { --nt: 0px; --nr: 0px; --nb: 0px; --nl: 0px; position: relative; display: block; padding: 0; container: tavolo / size; }
 [data-scena] .table-area {
-  --nt: 0px; --nr: 0px; --nb: 0px; --nl: 0px;
-  position: relative; display: block; padding: 0; container: tavolo / size;
   overflow: clip; /* non hidden: le carte in mano escono dal fondo, e il fuoco da tastiera farebbe scorrere tutto il tavolo */
 }
-[data-scena] .table-area > * {
+[data-scena] :is(.table-area, .home, .finale) > * {
   --W: calc(100cqw - var(--nl) - var(--nr));
   --H: calc(100cqh - var(--nt) - var(--nb));
   --u: min(calc(var(--W) / 915), calc(var(--H) / 412));
@@ -3052,7 +3089,7 @@ button.chip.goal.static::after { display: none; }
 }
 /* In verticale il palco e' stretto: le persone piu' vicine, tu sopra le tue carte. */
 @container tavolo (max-aspect-ratio: 17/20) {
-  [data-scena] .table-area > * {
+  [data-scena] :is(.table-area, .home, .finale) > * {
     --u: min(calc(var(--W) / 520), calc(var(--H) / 752));
     --E: calc(var(--H) - 752 * var(--u));
     --T: calc(var(--nt) + 104 * var(--u) + .24 * var(--E));
@@ -3151,10 +3188,11 @@ button.chip.goal.static::after { display: none; }
 }
 [data-scena] .seat-body { line-height: 1.1; max-width: 100%; }
 [data-scena] .player-seat .nm { font-weight: 700; white-space: normal; text-wrap: balance; } /* un nome lungo va a capo, non si tronca */
+[data-scena] :is(.player-seat .nm, .seat-row .who) { padding-bottom: .1em; margin-bottom: -.1em; } /* se no il bordo taglia la coda di g e p */
 [data-scena] .player-seat .meta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* Con una riga in piu' (il titolo, o "gioca un bot") la targhetta cresce anche verso l'alto. */
 [data-scena] .targa:has(.seat-title) { margin-top: calc(-5 * var(--u)); padding-top: calc(3 * var(--u)); padding-bottom: calc(4 * var(--u)); }
-[data-scena] .player-seat .seat-title { margin: 0; font-size: max(10px, calc(10.5 * var(--u))); font-weight: 600; color: inherit; opacity: .78; letter-spacing: 0; }
+[data-scena] .player-seat .seat-title { margin: 0 0 -.12em; padding-bottom: .12em; font-size: max(10px, calc(10.5 * var(--u))); font-weight: 600; color: inherit; opacity: .78; letter-spacing: 0; }
 [data-scena] .player-seat:is(.look-maestro, .look-leggenda) .nm { color: inherit; }
 [data-scena] .player-seat .dot.dealer { color: inherit; opacity: .7; font-size: .8em; }
 /* Il mazziere e' un bollino sull'angolo: dentro la targhetta ruberebbe posto al nome. */
@@ -3175,7 +3213,7 @@ button.chip.goal.static::after { display: none; }
 [data-scena="estate"] .targa { border-radius: calc(13 * var(--u)); box-shadow: 0 0 0 2px var(--bordo), 0 0 0 4px #fffdf6, 0 6px 10px rgb(var(--notte) / .4); }
 [data-scena="estate"] .player-seat .bid-badge { border-radius: calc(10 * var(--u)); font-weight: 400; }
 [data-scena="circolo"] .targa { border-radius: calc(5 * var(--u)); padding-right: calc(3 * var(--u)); box-shadow: 0 1px 0 #fff inset, 0 0 0 1.5px var(--bordo), 0 3px 6px rgba(0, 0, 0, .45); }
-[data-scena="circolo"] .player-seat .bid-badge { border-radius: calc(4 * var(--u)); font-weight: 800; font-variation-settings: "opsz" 11; padding: calc(2 * var(--u)) calc(7 * var(--u)) calc(3 * var(--u)); }
+[data-scena="circolo"] .player-seat .bid-badge { border-radius: calc(4 * var(--u)); font-weight: 800; font-variation-settings: "opsz" 11; padding: calc(3 * var(--u)) calc(7 * var(--u)) calc(2 * var(--u)); }
 [data-scena] .player-seat.turn .targa { box-shadow: 0 0 0 3px var(--accesa), 0 0 calc(16 * var(--u)) calc(4 * var(--u)) rgb(255 220 120 / .75), 0 6px 10px rgb(var(--notte) / .4); }
 [data-scena="estate"] { --accesa: #ff5b47; }
 [data-scena="circolo"] { --accesa: #ffd772; }
@@ -3447,6 +3485,7 @@ button.chip.goal.static::after { display: none; }
 }
 [data-scena="circolo"] .tondo { box-shadow: 0 0 0 1.5px #e0ad55 inset, 0 3px 8px rgba(0, 0, 0, .45); }
 .tondo svg { width: 22px; height: 22px; display: block; }
+.tondo .ruota { display: none; }
 [data-scena] .tondo:active { transform: translateY(2px); }
 [data-scena] :is(.tondi, .tondo.menu-tondo, .tondo.chiudi, .velo) { display: none; }
 
@@ -3520,28 +3559,413 @@ button.chip.goal.static::after { display: none; }
 :root[data-cards="figure"]:not([data-mode="office"]) :not(.deck-fan) > .card.court .corner:not(.br),
 .deck-fan[data-cards="figure"] > .card.court .corner:not(.br) { display: block; position: absolute; left: calc(var(--cw, 62px) * .075); top: calc(var(--cw, 62px) * .055); }
 
-/* --- intorno al tavolo, su schermo grande: la barra e il punteggio nei colori dell'ambiente --- */
+/* --- la home: la stessa scena, con chi aspetta al tavolo --- */
 
-[data-scena="estate"].at-table {
-  --bg: #132a63; --bg-deep: #0b1b45; --bg-soft: #10255a; --panel: #17326f; --panel-hi: #1d3d85; --panel-line: #2b4f9e; --panel-line-hi: #3862b8;
+/* --m e' l'unita' di titolo, pulsanti e riquadri: segue la scena, ma su uno schermo grande cresce meno.
+   --col e --da: quanto e' larga e dove comincia la colonna del titolo, nello spazio a destra delle persone. */
+[data-scena] .home { overflow: hidden auto; background: var(--p4); }
+[data-scena] .home > * {
+  --u: max(.62px, min(calc(var(--W) / 915), calc(var(--H) / 412))); /* con la tastiera aperta lo spazio e' poco: la pagina scorre, non rimpicciolisce */
+  --m: min(var(--u), calc(.55 * var(--u) + .61px));
+  --lato: max(calc(14 * var(--m)), calc((var(--W) - 912 * var(--m)) / 2));
+  --col: max(230px, calc(300 * var(--m)));
+  --da: calc(min(var(--cx) + 290.5 * var(--u) - var(--col) / 2, 100cqw - var(--nr) - var(--lato) - var(--col)) - var(--nl) - var(--lato));
+  --Tt: calc(var(--T) + 122 * var(--u)); /* il tavolo sta piu' giu' che in partita: sopra ci sono i riquadri */
+}
+[data-scena] .home-scena { display: block; position: sticky; top: 0; height: 100cqh; margin-bottom: -100cqh; overflow: hidden; pointer-events: none; }
+/* Sugli schermi grandi, sotto la spalla di chi sta piu' a sinistra il bordo del tavolo e' piu' in basso: la veste continua li' dietro. */
+.home-scena .persona::after { content: ""; position: absolute; inset: calc(100% - 1px) 9% -24%; background: linear-gradient(90deg, var(--c1) 50%, var(--c1s) 0); }
+[data-scena] #homeTable { --T: var(--Tt); }
+[data-scena] .mazzo { position: absolute; left: calc(var(--cx) + var(--x) * var(--u)); top: calc(var(--T) + (var(--y) - var(--w) * .33) * var(--u)); width: calc(var(--w) * .76 * var(--u)); transform: translateX(-50%); }
+[data-scena] .mazzo .fan { display: block; width: 100%; overflow: visible; }
+
+[data-scena] .home-ui {
+  position: relative; min-height: 100cqh; display: grid; column-gap: calc(10 * var(--m));
+  grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: minmax(calc(56px - 8 * var(--m)), auto) minmax(0, .3fr) repeat(4, auto) minmax(max(6px, calc(9 * var(--m))), .7fr) auto auto;
+  padding: calc(var(--nt) + 8 * var(--m)) calc(var(--nr) + var(--lato)) calc(var(--nb) + 3px) calc(var(--nl) + var(--lato));
+}
+[data-scena] :is(.home-side, .home-main, #soloPanel, .solo-modes, .solo-cell) { display: contents; }
+[data-scena] .home-group h2 { display: none; }
+
+/* Chi sei: una pillola sola, faccia e nome. Si tocca tutta per cambiare nome. */
+[data-scena] .home-name {
+  grid-area: 1 / 1 / auto / -1; justify-self: start; flex-wrap: nowrap; gap: calc(9 * var(--m)); min-height: 46px; margin: 0; border: 0; border-radius: 40px;
+  padding: calc(4 * var(--m)) max(14px, calc(16 * var(--m))) calc(4 * var(--m)) calc(5 * var(--m)); background: var(--plate); color: var(--chiaro);
+  max-width: calc(100cqw - var(--nl) - var(--nr) - var(--lato) - 172px); /* a destra ci sono il trofeo e le impostazioni */
+}
+[data-scena] .home-name:focus-within { box-shadow: 0 0 0 2px var(--gold); }
+[data-scena] .home-name .avatar { --size: max(36px, calc(46 * var(--m))); }
+[data-scena] .avatar:has(> .volto) { place-items: start center; overflow: hidden; background: var(--tondo); box-shadow: 0 0 0 2px var(--tondo-bordo); }
+[data-scena] .avatar > .volto { width: 134%; margin-top: -8%; }
+[data-scena] .profile-fields { position: relative; flex: 0 1 auto; display: grid; grid-template-columns: minmax(0, auto) auto; align-items: center; column-gap: calc(6 * var(--m)); line-height: 1.15; }
+[data-scena] .home-name label { position: absolute; inset: calc(-6 * var(--m)) -14px calc(-6 * var(--m)) calc(-60 * var(--m)); margin: 0; opacity: 0; cursor: text; }
+[data-scena] .home-name input {
+  position: relative; width: 8.5em; max-width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; outline: 0; color: inherit;
+  font-size: max(13px, calc(15 * var(--m))); line-height: 1.25; text-overflow: ellipsis;
+}
+@supports (field-sizing: content) { [data-scena] .home-name input { field-sizing: content; width: auto; min-width: 2em; } }
+[data-scena] .matita { display: block; width: max(12px, calc(14 * var(--m))); opacity: .75; pointer-events: none; }
+[data-scena] .home-name .profile-title { grid-column: 1 / -1; margin: 0 0 -.1em; padding-bottom: .1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(11px, calc(13 * var(--m))); color: inherit; opacity: .85; pointer-events: none; }
+[data-scena] #btnStats {
+  position: absolute; right: calc(var(--nr) + var(--lato)); top: calc(var(--nt) + 9px); width: auto; min-height: max(44px, calc(36 * var(--m))); margin: 0; padding: 0 14px 0 11px; gap: 7px;
+  border: 0; border-radius: 40px; background: var(--sole); color: var(--sole-ink); box-shadow: 0 3px 0 var(--sole-giu), 0 6px 12px rgb(var(--notte) / .45);
+}
+[data-scena="circolo"] #btnStats { box-shadow: 0 0 0 1.5px #e0ad55 inset, 0 3px 8px rgba(0, 0, 0, .45); }
+[data-scena] #btnStats :is(.stats-icon, .stats-btn-count) { color: inherit; stroke: currentColor; }
+[data-scena] #btnStats .stats-btn-label { display: none; }
+[data-scena] #btnStats .stats-btn-count { font-family: var(--testo); font-size: max(15px, calc(13 * var(--m))); }
+
+/* Il titolo e i due pulsanti grandi, uno sotto l'altro. */
+[data-scena] .home :where(h1, .hero .tagline, .con-amici, .friends-band) { grid-column: 1 / -1; justify-self: start; width: var(--col); margin: 0 0 0 var(--da); text-align: center; }
+[data-scena] .home .hero h1 {
+  grid-row: 3; background: none; filter: none; color: var(--titolo); font-weight: 400; font-size: max(38px, calc(62 * var(--m))); line-height: .92; letter-spacing: 0; text-transform: none;
+  text-shadow: 0 calc(4 * var(--m)) 0 var(--titolo-giu), 0 calc(8 * var(--m)) calc(16 * var(--m)) rgb(var(--notte) / .5);
+}
+[data-scena="circolo"] .home .hero h1 { font-weight: 800; text-shadow: 0 calc(2 * var(--m)) 0 var(--titolo-giu), 0 calc(5 * var(--m)) calc(12 * var(--m)) rgb(var(--notte) / .6); }
+[data-scena] .home .hero .tagline { grid-row: 4; padding: calc(8 * var(--m)) 0 calc(9 * var(--m)); color: var(--chiaro); font-family: var(--testo); font-size: max(12px, calc(14 * var(--m))); font-weight: 600; line-height: 1.2; text-shadow: 0 1px 4px rgb(var(--notte) / .85); }
+[data-scena] .home .tile { justify-content: center; margin: 0; border: 0; min-height: 0; height: auto; line-height: 1.15; }
+[data-scena] .home .tile > :not(.modo) { display: none; }
+[data-scena] .modo { display: flex; align-items: center; gap: calc(11 * var(--m)); width: 100%; min-width: 0; }
+[data-scena] .home #btnBots {
+  grid-area: 5 / 1 / auto / -1; justify-self: start; width: var(--col); margin-left: var(--da); min-height: max(46px, calc(64 * var(--m))); padding: 0 calc(16 * var(--m)); justify-content: center; border-radius: 40px;
+  background: var(--brass-button); color: var(--on-gold); box-shadow: 0 calc(4 * var(--m)) 0 var(--gold-deep), 0 calc(8 * var(--m)) calc(16 * var(--m)) rgb(var(--notte) / .45);
+}
+[data-scena] #btnBots .modo { flex-direction: column; justify-content: center; gap: calc(3 * var(--m)); line-height: 1; }
+[data-scena] #btnBots b { font-size: max(20px, calc(28 * var(--m))); }
+[data-scena] #btnBots small { font-size: max(11px, calc(14 * var(--m))); font-weight: 600; }
+[data-scena] .home .con-amici {
+  position: relative; display: block; grid-row: 6; min-height: max(40px, calc(46 * var(--m))); margin-top: max(8px, calc(11 * var(--m))); padding: 0 calc(16 * var(--m)); border: 0; border-radius: 40px;
+  font-size: max(14px, calc(17 * var(--m))); font-weight: 700; background: var(--targa); color: var(--targa-ink); box-shadow: 0 0 0 2px var(--bordo) inset, 0 calc(4 * var(--m)) 0 #2458a0, 0 calc(8 * var(--m)) calc(14 * var(--m)) rgb(var(--notte) / .4);
+}
+[data-scena="circolo"] .home .con-amici { background: var(--sole); color: var(--sole-ink); box-shadow: 0 0 0 1.5px #e0ad55 inset, 0 calc(4 * var(--m)) calc(10 * var(--m)) rgb(var(--notte) / .5); }
+.con-amici::after { content: ""; position: absolute; inset: -2px 0; } /* sui telefoni piu' bassi il dito ha comunque 44 px */
+[data-scena] .home :is(.tile, .con-amici):active { transform: translateY(2px); }
+
+/* Con gli amici: al posto dei due pulsanti, il biglietto con le due strade o col codice. */
+[data-scena] .home .friends-band { display: none; }
+[data-scena] .home.amici .friends-band {
+  display: grid; grid-area: 5 / 1 / 7 / -1; grid-template-columns: minmax(0, 1fr) auto; align-content: space-between; gap: calc(9 * var(--m)) 8px; text-align: left;
+  padding: calc(11 * var(--m)) calc(14 * var(--m)) calc(13 * var(--m)); border: 0; border-radius: calc(16 * var(--m)); background: var(--targa); color: var(--targa-ink);
+  box-shadow: 0 0 0 2.5px var(--bordo) inset, 0 calc(8 * var(--m)) calc(16 * var(--m)) rgb(var(--notte) / .45);
+}
+[data-scena] .home.amici :is(#btnBots, .con-amici) { display: none; }
+[data-scena] .friends-band .tile-icon { display: none; }
+[data-scena] .friends-band h2.tile-title { font-size: max(14px, calc(17 * var(--m))); }
+[data-scena] .friends-band .tile-sub { display: block; color: inherit; font-size: max(11px, calc(13 * var(--m))); line-height: 1.2; }
+[data-scena] .amici-via { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -8px -6px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; }
+[data-scena] .amici-via svg { width: 24px; height: 24px; }
+[data-scena] :is(.friends-actions, .join-row) { grid-column: 1 / -1; gap: calc(9 * var(--m)); }
+[data-scena] .friends-band :is(.primary, .ghost) { flex: 1; min-height: max(44px, calc(46 * var(--m))); padding: 0 6px; border-radius: 40px; font-size: max(13px, calc(16 * var(--m))); font-weight: 700; }
+[data-scena] .friends-band .ghost { background: none; color: inherit; border: 0; box-shadow: 0 0 0 2px var(--bordo) inset; }
+[data-scena] #btnCreate { order: -1; }
+[data-scena] #btnJoinBack { display: none; }
+[data-scena] .join-row input { flex: 1; width: 0; min-height: max(44px, calc(46 * var(--m))); padding: 0 8px; border: 0; background: #fff; color: #1d1a22; box-shadow: 0 0 0 2px var(--bordo) inset; font-size: max(17px, calc(21 * var(--m))); }
+[data-scena] .join-row input::placeholder { color: #767082; }
+
+/* I quattro modi di giocare: un cartoncino a testa. */
+[data-scena] .home .tile:where(:not(#btnBots)) {
+  grid-row: 8; min-height: max(54px, calc(82 * var(--m))); padding: calc(5 * var(--m)) calc(12 * var(--m)); border-radius: calc(16 * var(--m)); background: var(--targa); color: var(--targa-ink);
+  box-shadow: 0 0 0 2.5px var(--bordo) inset, 0 calc(8 * var(--m)) calc(16 * var(--m)) rgb(var(--notte) / .45);
+}
+[data-scena="circolo"] .home .tile:where(:not(#btnBots)) { border-radius: calc(10 * var(--m)); box-shadow: 0 0 0 1px rgba(60, 35, 15, .4), 0 calc(8 * var(--m)) calc(16 * var(--m)) rgb(var(--notte) / .5); }
+[data-scena] .modo > :is(svg, .foglietto) { flex: none; width: calc(50 * var(--m)); overflow: visible; }
+.modo-testo { min-width: 0; }
+.modo-testo :is(b, small) { display: block; text-wrap: balance; }
+[data-scena] .modo-testo b { font-size: max(12px, calc(16 * var(--m))); }
+[data-scena] .modo-testo small { font-size: max(11px, calc(13 * var(--m))); }
+.foglietto { display: grid; grid-template-rows: 17fr 37fr; height: calc(54 * var(--m)); border-radius: calc(7 * var(--m)); overflow: hidden; background: #fff; color: #1d1a22; text-align: center; box-shadow: 0 0 0 1px rgba(20, 30, 70, .18); }
+.foglietto span { display: grid; place-items: center; line-height: 1; }
+.foglietto span:first-child { background: #c7362c; color: #fff; font-size: calc(12 * var(--m)); font-weight: 700; text-transform: uppercase; }
+.foglietto span:last-child { font-family: "Bodoni Moda", Georgia, serif; font-size: calc(27 * var(--m)); font-weight: 800; font-variation-settings: "opsz" 11; }
+.barretta { display: block; height: max(5px, calc(7 * var(--m))); margin-top: calc(5 * var(--m)); border-radius: 4px; background: rgba(0, 0, 0, .2); overflow: hidden; }
+.barretta span { display: block; height: 100%; width: 0; background: var(--barra); }
+.vite { display: block; line-height: 1; }
+.vite .lives { margin-top: calc(4 * var(--m)); font-size: calc(14 * var(--m)); }
+.vite .heart { fill: #d2392f; stroke: none; }
+.vite .heart.off { opacity: .3; }
+.nuova { display: inline-block; margin-top: calc(4 * var(--m)); padding: calc(3 * var(--m)) calc(9 * var(--m)) calc(4 * var(--m)); border-radius: 9px; background: #c7362c; color: #fff; font-size: max(11px, calc(13 * var(--m))); font-weight: 700; line-height: 1; }
+
+/* In fondo, sul panno: i termini, la privacy e le licenze che ci mette la build. */
+[data-scena] .home-note { grid-area: 9 / 1 / auto / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 14px; min-height: 24px; padding-top: calc(4 * var(--m)); }
+[data-scena] .home-note .tagline.small { display: flex; gap: 0 6px; align-items: center; width: auto; margin: 0; padding: 0; opacity: 1; color: var(--chiaro); font-size: max(11px, calc(12 * var(--m))); font-weight: 400; text-shadow: none; }
+[data-scena] .home-note .tagline.small:not(.links) { display: none; }
+[data-scena] .home-note .tagline.small.links a { margin: 0; padding: 5px 6px; }
+[data-scena] .home-note .tagline.small.accept a { padding: 5px 0; }
+
+/* Il tavolo che si apre o l'errore: una targhetta sul panno, sopra i cartoncini. */
+[data-scena] .home > .home-ui :is(.status, .error) { position: absolute; grid-area: 5 / 1 / 7 / span 2; inset: auto 0 calc(12 * var(--m)); z-index: 1; width: fit-content; max-width: 100%; margin: 0 auto; padding: 8px 14px; border-radius: 12px; background: var(--bg-deep); font-size: max(13px, calc(15 * var(--m))); line-height: 1.3; }
+
+@container tavolo (min-width: 1100px) {
+  [data-scena] .home-note .tagline.small:not(.links) { display: flex; }
+}
+@container tavolo (max-width: 400px) { /* sugli schermi stretti il nome vale piu' della matita */
+  [data-scena] .matita { display: none; }
+  [data-scena] .home-name { padding-right: 11px; }
+}
+/* L'inglese ha la frase piu' lunga, su due righe: la fa stare il resto, stringendosi un po'. */
+@container tavolo (min-aspect-ratio: 17/20) {
+  [lang="en"] .home .hero .tagline { padding: calc(6 * var(--m)) 0 calc(7 * var(--m)); font-size: max(11.5px, calc(13 * var(--m))); }
+  [lang="en"] .home #btnBots { min-height: max(46px, calc(59 * var(--m))); }
+}
+/* Sui telefoni bassi il biglietto degli amici prende il posto della frase, se no la pagina scorre di qualche pixel. */
+@container tavolo (min-aspect-ratio: 17/20) and (max-height: 380px) {
+  [data-scena] .home.amici .hero .tagline { display: none; }
+  [data-scena] .home.amici .hero h1 { margin-bottom: 8px; }
+}
+@container tavolo (min-aspect-ratio: 17/20) and (max-height: 345px) {
+  [data-scena] .home .hero .tagline, [data-scena] .friends-band .tile-sub { display: none; }
+  [data-scena] .home .hero h1 { margin-bottom: 8px; }
+}
+@container tavolo (max-aspect-ratio: 17/20) and (max-width: 345px) {
+  [lang="en"] .home .hero .tagline { display: none; }
+}
+/* In verticale: titolo in alto, le persone nel mezzo, sotto i pulsanti e i cartoncini a due a due. */
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .home > * {
+    --u: max(.5px, min(calc(var(--W) / 520), calc(var(--H) / 752)));
+    --m: clamp(.84px, min(calc(var(--W) / 390), calc(var(--H) / 700)), 1.4px);
+    --lato: calc(14 * var(--m)); --col: 100%; --da: 0px;
+    --T: calc(var(--nt) + 142 * var(--m) + .62 * (var(--H) - 482 * var(--m)) - 112 * var(--u)); /* il bordo del tavolo, fra il titolo e i pulsanti */
+    --Tt: var(--T);
+  }
+  [data-scena] .mazzo { left: calc(var(--cx) + var(--xx) * var(--u)); top: calc(var(--T) + (var(--yy) - var(--ww) * .33) * var(--u)); width: calc(var(--ww) * .76 * var(--u)); }
+  [data-scena] .home-ui { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto auto minmax(calc(150 * var(--u)), 1fr) repeat(5, auto); }
+  [data-scena] .home .hero h1 { grid-row: 2; padding-top: calc(12 * var(--m)); }
+  [data-scena] .home .hero .tagline { grid-row: 3; }
+  [data-scena] .home #btnCampaign { grid-area: 7 / 1; margin: calc(16 * var(--m)) 0 calc(10 * var(--m)); }
+  [data-scena] .home #btnClimb { grid-area: 7 / 2; margin: calc(16 * var(--m)) 0 calc(10 * var(--m)); }
+  [data-scena] .home #btnDaily { grid-area: 8 / 1; }
+  [data-scena] .home #btnSpecialGame { grid-area: 8 / 2; }
+  [data-scena] .home > .home-ui :is(.status, .error) { grid-area: 4 / 1 / 5 / -1; }
+}
+
+/* --- la fine del round e della partita: tu in grande, gli altri dietro al tavolo --- */
+
+/* Il disegno copre lo schermo intero; la tabella di sempre si apre sopra, da «Tutti i punti». */
+[data-scena] .con-finale { background: none; backdrop-filter: none; }
+[data-scena] .con-finale > .finale { display: block; position: absolute; inset: 0; overflow: clip; --nt: var(--safe-top); --nr: var(--safe-right); --nb: var(--safe-bottom); --nl: var(--safe-left); }
+[data-scena] .overlay:not(.con-finale) > .finale, [data-scena] .con-finale:not(.tabella) > .dialog { display: none; }
+[data-scena] .con-finale.tabella > .dialog { position: relative; z-index: 1; max-height: calc(100vh - 2rem - var(--safe-top) - var(--safe-bottom)); overflow-y: auto; }
+[data-scena] .con-finale.tabella > .finale::after { content: ""; position: absolute; inset: 0; background: rgb(var(--notte) / .72); }
+[data-scena] .con-finale .chiudi-tabella { display: block; width: 100%; min-height: 44px; }
+@media (orientation: landscape) and (max-height: 520px) { /* accanto al titolo: sette righe ci stanno senza scorrere */
+  [data-scena] .con-finale #resultTitle { display: flex; align-items: center; min-height: 40px; margin: 0; padding-right: 104px; text-align: left; }
+  [data-scena] .con-finale .chiudi-tabella { position: absolute; right: 1rem; top: .7rem; width: auto; padding: 0 1.1rem; }
+}
+[data-scena] .con-finale #btnNextRound { display: none; }
+
+/* --Tt e --cxt: il tavolo, piu' in basso che in partita (e spostato di lato quando siete in tanti). */
+[data-scena] .finale > * {
+  --m: min(var(--u), calc(.55 * var(--u) + .61px));
+  --Tt: calc(var(--T) + var(--fg) * var(--u)); --cxt: calc(var(--cx) + var(--fl) * var(--u));
+}
+[data-scena] :is(.finale-scena, .finale-ui) { position: absolute; inset: 0; }
+[data-scena] .finale-scena { overflow: hidden; isolation: isolate; } /* le targhette restano davanti a tutti i busti */
+[data-scena] .finale-scena > .scena-tavolo { --T: var(--Tt); --cx: var(--cxt); }
+[data-scena] .finale-scena .lampada { display: none; }
+[data-scena] .finale-scena > :is(.fuochi, .coriandoli) { position: absolute; inset: 0; }
+[data-scena] .finale .persona[data-mood="sad"] { margin-top: calc(7 * var(--u)); }
+
+.coriandoli i { position: absolute; top: 0; left: calc(var(--x) * 1%); width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; transform: translateY(calc(var(--y) * var(--u))) rotate(calc(var(--a) * 1deg)); animation: cade 3.6s linear calc(var(--r) * 1s) 3 both; }
+.coriandoli .c2 { width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: #ff8a72; }
+[data-scena="estate"] .coriandoli .c0 { width: calc(14 * var(--u)); border-radius: 0 100%; background: #2c9468; }
+[data-scena="estate"] .coriandoli .c1 { width: calc(12 * var(--u)); background: #ffd23f; }
+[data-scena="circolo"] .coriandoli .c0 { background: #ffd772; box-shadow: 0 0 0 calc(2 * var(--u)) #b57d1c inset; }
+[data-scena="circolo"] .coriandoli .c1 { width: calc(7 * var(--u)); height: calc(7 * var(--u)); background: #f3c44d; }
+.fuochi g { transform-box: fill-box; transform-origin: 50% 50%; animation: scoppia .7s ease-out both; }
+.fuochi g:nth-child(1) { animation-delay: .35s; }
+.fuochi g:nth-child(2) { animation-delay: .75s; }
+.fuochi g:nth-child(3) { animation-delay: 1.2s; }
+.fuochi g:nth-child(4) { animation-delay: 1.6s; }
+.finale .eroe .turno { animation: salto .9s .1s cubic-bezier(.3, 0, .3, 1); }
+@keyframes cade { from { transform: translateY(-5cqh) rotate(calc(var(--a) * 1deg)); } 80% { opacity: 1; } to { transform: translateY(76cqh) rotate(calc(var(--a) * 1deg + 300deg)); opacity: 0; } }
+@keyframes scoppia { from { transform: scale(.15); opacity: 0; } 30% { opacity: 1; } }
+@keyframes salto { 35% { translate: 0 -9px; scale: 1.03; } 65% { translate: 0 2px; } }
+@keyframes colpo { from { transform: scale(.4); opacity: 0; } 40% { opacity: 1; } }
+
+/* Che round era e, in missione, l'obiettivo. */
+[data-scena] .finale-ui { display: flex; flex-direction: column; justify-content: flex-end; font-family: var(--testo); color: var(--chiaro); }
+.fin-cima { position: absolute; left: calc(var(--nl) + 12 * var(--u)); top: calc(var(--nt) + 10 * var(--u)); display: grid; justify-items: start; gap: calc(4 * var(--u)); max-width: calc(284 * var(--u)); font-size: max(11px, calc(13 * var(--u))); font-weight: 600; line-height: 1.15; }
+.fin-cima > span { padding: calc(4 * var(--u)) calc(12 * var(--u)) calc(5 * var(--u)); border-radius: calc(14 * var(--u)); background: var(--plate); }
+
+.fin-testa { position: absolute; left: calc(var(--cx) - 151.5 * var(--u)); top: calc(var(--T) + 26 * var(--u)); width: calc(456 * var(--u)); }
+.fin-testa h2 { width: max-content; margin: 0; color: var(--titolo); font: 400 calc(84 * var(--strin, 1) * var(--u)) / 1 var(--display); letter-spacing: 0; text-shadow: 0 calc(4 * var(--u)) 0 var(--titolo-giu), 0 calc(8 * var(--u)) calc(18 * var(--u)) rgb(var(--notte) / .5); transform-origin: 40% 60%; animation: colpo .55s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+[data-scena="circolo"] .fin-testa h2 { font-weight: 800; font-size: calc(92 * var(--strin, 1) * var(--u)); line-height: .95; text-shadow: 0 calc(2 * var(--u)) 0 var(--titolo-giu), 0 calc(5 * var(--u)) calc(14 * var(--u)) rgb(var(--notte) / .5); }
+[data-scena="estate"] .fin-testa.no h2 { --titolo: #fff; --titolo-giu: #6a4a9c; }
+[data-scena="circolo"] .fin-testa.no h2 { --titolo: #f3e3c8; --titolo-giu: #5a2a1c; }
+.fin-testa p { margin: calc(9 * var(--u)) 0 0 calc(5 * var(--u)); font-size: max(12px, calc(17 * var(--u))); font-weight: 600; line-height: 1.2; text-wrap: balance; text-shadow: 0 1px 4px rgb(var(--notte) / .85); }
+.fin-testa .fin-nota { width: max-content; max-width: 100%; margin-top: calc(5 * var(--u)); padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(5 * var(--u)); border-radius: calc(8 * var(--u)); background: var(--vivo); color: var(--vivo-ink); font-size: max(11px, calc(13 * var(--u))); line-height: 1.15; text-shadow: none; box-shadow: 0 3px 8px rgb(var(--notte) / .4); }
+
+/* Le lettere del circolo scendono molto: sotto «Cappotto!», «Pareggio!» la frase si sposta, se no le tocca. */
+[data-scena="circolo"] .fin-testa.coda h2 + p { margin-top: calc((17 * var(--strin, 1) + 3) * var(--u)); }
+
+/* La targhetta di ognuno: il nome, quante prese su quante dette, i punti. */
+.esito {
+  position: absolute; left: calc(var(--cx) + var(--x) * var(--u)); top: calc(var(--T) + var(--t) * var(--u)); transform: translateX(-50%);
+  display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: space-between; align-items: center; gap: calc(4 * var(--u)) calc(9 * var(--u));
+  width: max-content; max-width: calc(var(--larga) * var(--u)); padding: calc(6 * var(--u)) calc(11 * var(--u)) calc(7 * var(--u));
+  background: var(--targa); color: var(--targa-ink); font-size: max(11px, calc(13 * var(--u))); line-height: 1; white-space: nowrap;
+}
+.esito b { grid-column: 1 / -1; line-height: 1.05; white-space: normal; text-wrap: balance; overflow-wrap: break-word; }
+.tanti .esito:not(.suo) { padding-left: calc(8 * var(--u)); padding-right: calc(8 * var(--u)); column-gap: calc(4 * var(--u)); font-size: max(11px, calc(12.5 * var(--u))); }
+.esito em { justify-self: end; font: 400 max(14px, calc(18 * var(--u))) / 1 var(--display); font-style: normal; }
+.esito.ok em { color: #14704a; }
+:is(.esito em, .fin-medaglia b) i { font-style: normal; }
+.esito em u { margin-left: .12em; font-family: var(--testo); font-size: .72em; text-decoration: none; vertical-align: .12em; }
+[data-scena="estate"] .esito { border-radius: calc(13 * var(--u)); box-shadow: 0 0 0 2px var(--bordo), 0 0 0 4px #fffdf6, 0 6px 10px rgb(var(--notte) / .4); }
+[data-scena="estate"] .esito.no { background: #d4d8e6; }
+[data-scena="estate"] .esito.no em { color: #4a5372; }
+[data-scena="circolo"] .esito { border-radius: calc(6 * var(--u)); box-shadow: 0 1px 0 #fff inset, 0 0 0 1.5px var(--bordo), 0 4px 8px rgba(0, 0, 0, .45); }
+[data-scena="circolo"] .esito em { font-size: max(15px, calc(20 * var(--u))); font-weight: 800; font-variation-settings: "opsz" 11; }
+[data-scena="circolo"] :is(.esito em, .fin-medaglia b) i { font-family: var(--testo); font-weight: 700; }
+[data-scena="circolo"] .esito.no { background: linear-gradient(#cdbfae, #b3a391); }
+[data-scena="circolo"] .esito.no em { color: #463629; }
+[data-scena] .esito.io { box-shadow: 0 0 0 3px var(--accesa), 0 6px 10px rgb(var(--notte) / .4); }
+
+.fumetto { /* sta sopra chi parla; vicino al bordo scivola di lato, e la punta resta su di lui */
+  --di: calc(var(--cx) + var(--x) * var(--u)); --largo: calc(100cqw - var(--nr) - 8px - var(--di));
+  position: absolute; left: var(--di); top: calc(var(--T) + (var(--a) - 7) * var(--u)); transform: translate(min(-50%, calc(var(--largo) - 100%)), -100%);
+  padding: calc(7 * var(--u)) calc(12 * var(--u)) calc(8 * var(--u)); border-radius: calc(14 * var(--u)); background: #fffdf6; color: var(--targa-ink);
+  font-size: max(11px, calc(14 * var(--u))); font-weight: 700; line-height: 1; white-space: nowrap; box-shadow: 0 4px 10px rgb(var(--notte) / .4); animation: fade .3s .8s ease-out backwards;
+}
+.fumetto::after { content: ""; position: absolute; left: max(50%, calc(100% - var(--largo))); top: 99%; border: calc(7 * var(--u)) solid transparent; border-top-color: #fffdf6; border-bottom: 0; transform: translateX(-50%); }
+
+/* In basso: a che punto sei, e i pulsanti. La medaglia coi punti e' in alto a destra. */
+.fin-giu { display: flex; align-items: center; gap: calc(12 * var(--u)); margin: 0 calc(100cqw - var(--cx) - 443.5 * var(--u)) calc(var(--nb) + 9 * var(--u) + .25 * var(--E)) calc(var(--cx) - 189.5 * var(--u)); }
+.fin-giu p { flex: 1; min-width: 0; margin: 0; font-size: max(12px, calc(16 * var(--u))); font-weight: 600; line-height: 1.2; text-wrap: balance; text-shadow: 0 1px 4px rgb(var(--buio) / .8); }
+.fin-giu button { flex: none; border: 0; border-radius: 40px; font-family: inherit; font-weight: 700; white-space: nowrap; }
+.fin-giu .fin-avanti { min-height: max(44px, calc(46 * var(--m))); padding: 0 calc(26 * var(--m)); background: var(--brass-button); color: var(--on-gold); font-size: max(15px, calc(18 * var(--m))); box-shadow: 0 calc(4 * var(--m)) 0 var(--gold-deep), 0 calc(8 * var(--m)) calc(16 * var(--m)) rgb(var(--notte) / .45); }
+.fin-giu .fin-altro { min-height: max(44px, calc(44 * var(--m))); padding: 0 calc(16 * var(--m)); background: rgb(var(--buio) / .55); color: var(--chiaro); font-size: max(13px, calc(15 * var(--m))); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--chiaro) 60%, transparent) inset; }
+.fin-giu button:active:not(:disabled) { transform: translateY(2px); }
+.fin-giu button:disabled { opacity: .5; }
+.fin-medaglia {
+  position: absolute; left: calc(var(--cx) + 310.5 * var(--u)); top: calc(var(--T) + 22 * var(--u)); width: calc(122 * var(--u)); height: calc(122 * var(--u)); border-radius: 50%;
+  display: grid; place-content: center; justify-items: center; gap: calc(3 * var(--u)); line-height: 1; animation: colpo .55s .25s cubic-bezier(.2, 1.6, .4, 1) backwards;
+}
+.fin-medaglia b { font: 400 calc(48 * var(--u)) / .95 var(--display); }
+.fin-medaglia span { font-size: max(12px, calc(15 * var(--u))); font-weight: 700; }
+[data-scena="estate"] .fin-medaglia { background: #e8462f; color: #fff; box-shadow: 0 0 0 calc(6 * var(--u)) #fffdf6, 0 0 0 calc(9 * var(--u)) var(--bordo), 0 calc(10 * var(--u)) calc(20 * var(--u)) rgb(var(--notte) / .5); }
+[data-scena="estate"] .fin-medaglia.no { background: #d4d8e6; color: #3d4666; }
+[data-scena="circolo"] .fin-medaglia { background: radial-gradient(circle at 34% 28%, #fff3c4, #f3c44d 46%, #b57d1c); color: #46240c; box-shadow: 0 0 0 calc(5 * var(--u)) #46240c inset, 0 0 0 calc(8 * var(--u)) #ffe6a2 inset, 0 calc(8 * var(--u)) calc(18 * var(--u)) rgba(0, 0, 0, .5); }
+[data-scena="circolo"] .fin-medaglia.no { background: radial-gradient(circle at 34% 28%, #e8dccb, #b3a391 60%, #8d7c69); color: #36281c; box-shadow: 0 0 0 calc(5 * var(--u)) #5c4a3c inset, 0 0 0 calc(8 * var(--u)) #d9ccba inset, 0 calc(8 * var(--u)) calc(18 * var(--u)) rgba(0, 0, 0, .5); }
+[data-scena="circolo"] .fin-medaglia b { font-size: calc(50 * var(--u)); font-weight: 800; }
+
+/* In verticale: le scritte in alto, gli altri dietro al tavolo, tu davanti in basso a sinistra; accanto a te
+   la medaglia, la classifica e i pulsanti. */
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .finale > * {
+    --m: clamp(.84px, min(calc(var(--W) / 390), calc(var(--H) / 700)), 1.4px);
+    --T: calc(var(--nt) + 206 * var(--u) + .29 * var(--E)); --Tt: var(--T); --cxt: var(--cx);
+  }
+  [data-scena] .finale .eroe { z-index: 1; }
+  [data-scena] .finale .eroe .persona { left: calc(var(--nl) + 116 * var(--u)); top: calc(100cqh - var(--nb) + 6 * var(--u)); width: calc(236 * var(--u)); }
+  .fin-cima { left: 0; right: 0; justify-items: center; max-width: none; padding: 0 12px; text-align: center; }
+  .fin-testa { left: calc(var(--nl) + 10 * var(--u)); top: calc(var(--nt) + 38 * var(--u) + .14 * var(--E)); width: calc(var(--W) - 20 * var(--u)); text-align: center; }
+  .fin-testa h2 { margin: 0 auto; transform-origin: 50% 60%; }
+  .fin-testa p { margin: calc(6 * var(--u)) 0 0; }
+  .fin-testa .fin-nota { margin: calc(7 * var(--u)) auto 0; }
+  .esito { left: calc(var(--cx) + var(--xx) * var(--u)); top: calc(var(--T) + var(--tt) * var(--u)); max-width: calc(var(--ll) * var(--u)); padding-left: calc(8 * var(--u)); padding-right: calc(8 * var(--u)); column-gap: calc(6 * var(--u)); }
+  /* In cinque o sei le targhette stanno su due file, come al tavolo: la prima e l'ultima non escono dallo schermo. */
+  .tanti .esito:not(.suo) { max-width: calc(158 * var(--u)); }
+  .esito.sotto { margin-top: max(0px, calc(46px - 50 * var(--u))); }
+  .tanti .esito.primo { left: calc(var(--nl) + 7px); transform: none; }
+  .tanti .esito.ultimo { left: auto; right: calc(var(--nr) + 7px); transform: none; }
+  .esito.suo { left: calc(var(--nl) + 116 * var(--u)); top: auto; bottom: calc(var(--nb) + 12 * var(--u)); max-width: calc(200 * var(--u)); }
+  .fumetto { --di: calc(var(--cx) + var(--xx) * var(--u)); top: calc(var(--T) + (var(--aa) - 7) * var(--u)); }
+  .fin-giu { flex-wrap: wrap; justify-content: center; gap: calc(9 * var(--m)); margin: 0 calc(var(--nr) + 14 * var(--u)) calc(var(--nb) + 14 * var(--u)) calc(var(--nl) + 236 * var(--u)); text-align: center; }
+  .fin-giu p { flex: 1 0 100%; }
+  .fin-giu .fin-avanti { flex: 1 0 100%; padding: 0 8px; }
+  .fin-giu .fin-altro { flex: 1; padding: 0 10px; }
+  .fin-medaglia { position: static; width: calc(140 * var(--u)); height: calc(140 * var(--u)); margin: 0 calc((100% - 140 * var(--u)) / 2) calc(12 * var(--u)); }
+}
+/* In sei o sette al tavolo, su una fila: la targhetta e' larga almeno quanto la parola piu' lunga («Professoressa»).
+   Sui telefoni con la tacca va un po' sul bordo delle vicine, invece di tagliare nome e punti. */
+@container tavolo (min-aspect-ratio: 17/20) and (min-width: 700.1px) {
+  .tanti .esito:not(.suo) { min-width: min-content; }
+  .tanti .esito:not(.suo) b { max-width: calc(104 * var(--u)); overflow-x: clip; text-overflow: ellipsis; }
+}
+/* Sui telefoni piu' piccoli, in sei o sette al tavolo: due file anche in orizzontale, o i nomi non ci stanno. */
+@container tavolo (min-aspect-ratio: 17/20) and (max-width: 700px) {
+  [data-scena] .finale.tanti > * { --Tt: calc(var(--T) + (var(--fg) - 20) * var(--u)); }
+  .tanti .altri { translate: 0 calc(-28 * var(--u)); }
+  .tanti .fumetto { display: none; }
+  .tanti .esito:not(.suo) { max-width: calc(134 * var(--u)); margin-top: -4px; padding-left: 5px; padding-right: 5px; letter-spacing: -.01em; translate: 0 calc(-20 * var(--u)); }
+  .tanti .esito:is(.sotto, .primo):not(.ultimo) { max-width: calc(170 * var(--u)); }
+  .tanti .esito.sotto:not(.ultimo) { margin-top: 43px; }
+  .tanti .esito.ultimo { left: auto; right: calc(var(--nr) + 7px); transform: none; }
+  .tanti .esito:not(.suo) b { min-width: 0; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; }
+}
+@container tavolo (max-aspect-ratio: 17/20) and (max-width: 345px) { /* sugli schermi piu' stretti ci deve stare «Professoressa» */
+  .esito:not(.suo) { max-width: calc(129 * var(--u)); padding-left: 3px; padding-right: 3px; letter-spacing: -.02em; }
+}
+@container tavolo (max-aspect-ratio: 17/20) and (max-width: 375px) { /* due file da tre: un nome lungo non copre il vicino */
+  .tanti .esito.sotto:not(.ultimo) { margin-left: -9px; }
+  .tanti .esito:not(.suo, .sotto, .primo) { margin-left: 8px; }
+  .tanti .esito:not(.suo) b { min-width: 0; white-space: nowrap; overflow-x: clip; text-overflow: ellipsis; }
+}
+
+/* --- intorno al disegno: pagine, finestre, barra e punteggio coi colori e i caratteri dell'ambiente --- */
+
+[data-scena="estate"] {
+  --bg: #1a2b6b; --bg-deep: #0b1b45; --bg-soft: #10255a; --panel: #17326f; --panel-hi: #1d3d85; --panel-line: #2b4f9e; --panel-line-hi: #3862b8;
   --ink: #fffaf0; --ink-soft: #d9e4ff; --ink-dim: #b9c9f0; --ink-faint: #9db1e0; --gold: #ffd84a; --gold-dim: #c79a2a; --gold-hi: #ffe58a; --brass-rgb: 255 216 74;
-  --gold-grad: linear-gradient(180deg, #ffe27a, #ffc832); --brass-button: linear-gradient(180deg, #ffe27a, #ffcf33 55%, #f0b31c); --gold-deep: #9a6a12;
-  --field-line: #7f9fe0; --plate: rgba(9, 24, 66, .82); --suit-red: #ff9c8c; --ok: #7fe3ae; --bad: #ff9184;
+  --gold-grad: linear-gradient(180deg, #ffe27a, #ffc832); --brass-button: #ffcf33; --gold-deep: #c27d0e; --on-gold: #1d2f66;
+  --foil: linear-gradient(135deg, #f0a81c 0%, #ffe27a 24%, #ffc832 45%, #fff3b0 60%, #ffb92e 80%, #ffe27a 100%); --bar-grad: linear-gradient(90deg, #ffb92e, #ffe27a);
+  --field-line: #7f9fe0; --plate: rgba(9, 24, 66, .82); --suit-red: #ff9c8c; --red: #ff6a57; --ok: #7fe3ae; --bad: #ff9184;
+  --page-top: #45378f; --glow-rgb: 74 58 150; --bar-rgb: 10 22 62; --well-rgb: 8 20 62; --pit-rgb: 8 18 56; --veil-rgb: 6 14 46;
+  --panel-bg: linear-gradient(180deg, rgb(29 61 133 / .92), rgb(23 50 111 / .92)); --tile-light: #2f5cb0;
+  --lock-line: #6480c4; --lock-ink: #aabdea; --star-off: #8a9fd6; --unlit: #10255a; --unlit-line: #2b4a94; --unlit-ink: #7f98d6; --unlit-dim: #4f6bb0; --day-on: #2a4f9e;
+  --card-black: #17264f; --card-red: #c33428; --card-face: #f3ecdc;
+  --paper-ink: #2b3a66; --paper-dim: #4d5b85; --paper-label: #2458a0; --paper-red: #b8332c; --paper-done: #7a5205;
 }
-[data-scena="circolo"].at-table {
+[data-scena="circolo"] {
   --bg: #2a100e; --bg-deep: #160706; --bg-soft: #241010; --panel: #321512; --panel-hi: #401d18; --panel-line: #5c2f25; --panel-line-hi: #76402f;
-  --ink: #fff6df; --ink-soft: #ecd8b8; --ink-dim: #d3b996; --ink-faint: #b99b7a; --field-line: #a87a58; --plate: rgba(28, 10, 8, .82);
+  --ink: #fff6df; --ink-soft: #ecd8b8; --ink-dim: #d3b996; --ink-faint: #b99b7a; --gold: #f0cb78; --gold-hi: #ffe39a; --brass-rgb: 240 203 120;
+  --gold-dim: #b08a45; --on-gold: #2a160c;
+  --gold-grad: linear-gradient(180deg, #ffe39a, #dba53a); --brass-button: linear-gradient(#ffe39a, #eab23f); --gold-deep: #9c6b26;
+  --foil: linear-gradient(135deg, #b57d1c 0%, #f3d27a 22%, #d29a35 42%, #fff2b8 58%, #c08d26 78%, #efc866 100%); --bar-grad: linear-gradient(90deg, #d29a35, #ffdc85);
+  --field-line: #a87a58; --plate: rgba(28, 10, 8, .82); --suit-red: #ff9a88; --red: #e0503f; --ok: #7fd6a4; --bad: #ff8d7a;
+  --page-top: #64261d; --glow-rgb: 122 44 33; --bar-rgb: 22 7 6; --well-rgb: 26 9 7; --pit-rgb: 20 7 5; --veil-rgb: 16 5 4;
+  --panel-bg: linear-gradient(180deg, rgb(64 29 24 / .92), rgb(50 21 18 / .92)); --tile-light: #6e3427;
+  --lock-line: #875a46; --lock-ink: #c2a584; --star-off: #a3806a; --unlit: #241010; --unlit-line: #54291f; --unlit-ink: #a67c63; --unlit-dim: #6f4838; --day-on: #512c20;
+  --card-black: #1d1a22; --card-red: #b8332c; --card-face: #f0e4c8;
+  --paper-ink: #3a2a1c; --paper-dim: #5c4733; --paper-label: #7a4f1c; --paper-red: #9a2a20; --paper-done: #7a5205;
 }
-[data-scena="estate"].at-table { --font: var(--testo); --font-display: var(--display); font-synthesis: none; word-spacing: .08em; }
-[data-scena="estate"].at-table :is(button, input) { word-spacing: inherit; }
+/* Le stanze della campagna: il colore del capitolo, nella luce dell'ambiente. */
+[data-scena="estate"] .campaign { --room: #20549a; }
+[data-scena="estate"] .campaign[data-chapter="torneo"] { --room: #7c2b60; }
+[data-scena="estate"] .campaign[data-chapter="compiti"] { --room: #14647a; }
+[data-scena="estate"] .campaign[data-chapter="matto"] { --room: #5e379f; }
+[data-scena="estate"] .campaign[data-chapter="maestri"] { --room: #7d4a2a; }
+[data-scena="circolo"] .campaign { --room: #1b5a40; }
+[data-scena="circolo"] .campaign[data-chapter="torneo"] { --room: #7a2030; }
+[data-scena="circolo"] .campaign[data-chapter="compiti"] { --room: #20426f; }
+[data-scena="circolo"] .campaign[data-chapter="matto"] { --room: #572a62; }
+[data-scena="circolo"] .campaign[data-chapter="maestri"] { --room: #6b5122; }
+[data-scena] .badge-cell.none .badge-disc::before { background: var(--unlit); box-shadow: inset 0 0 0 1px var(--bg-deep), inset 0 0 0 5px var(--unlit), inset 0 0 0 6px var(--unlit-line); }
+[data-scena] .camp-chapter.locked .camp-chapter-head { opacity: .98; }
+[data-scena] .badge-detail { background: radial-gradient(80% 60% at 50% 35%, rgba(223, 227, 234, .12), transparent 70%), var(--unlit); }
+:root[data-scena] { --font: var(--testo); --font-display: var(--display); }
+/* Caprasimo ha un peso solo, e Outfit vuole un po' d'aria fra le parole. */
+:root[data-scena="estate"] { font-synthesis: none; word-spacing: .08em; }
+[data-scena="estate"] :is(button, input) { word-spacing: inherit; }
 /* Outfit e' piu' largo e Caprasimo, in piccolo, si impasta: le tabelle dei punti restano leggere. */
-[data-scena="estate"].at-table .result-table th { letter-spacing: .05em; }
-[data-scena="estate"].at-table .result-table td:last-child { font-family: var(--testo); }
-[data-scena].at-table .topbar { background: var(--bg-deep); border-bottom-color: var(--panel-line); }
-[data-scena].at-table .topbar :is(.ghost, .line) { background: var(--panel); }
+[data-scena="estate"] .result-table th { letter-spacing: .05em; }
+@media (max-width: 400px) { /* cinque colonne in 320px */
+  [data-scena] .result-table th { font-size: 10px; letter-spacing: 0; }
+  [data-scena] .result-table :is(th, td):not(:first-child) { padding-left: 5px; }
+  [data-scena] #resultOverlay > .dialog { padding-left: 1rem; padding-right: 1rem; }
+}
+[data-scena="estate"] .result-table td:last-child { font-family: var(--testo); }
+@media (max-width: 480px) { [data-scena="estate"] .stub-weekday { letter-spacing: .03em; } }
+@media (max-width: 345px) { /* e in 320px i nomi piccoli si stringono */
+  [data-scena="estate"] :is(.slot-name, .badge-month, #ticketWeekday) { font-size: 10px; letter-spacing: -.02em; word-spacing: 0; }
+}
+[data-scena]:is(.at-table, .at-home) .topbar { background: var(--bg-deep); border-bottom-color: var(--panel-line); }
+[data-scena]:is(.at-table, .at-home) .topbar :is(.ghost, .line) { background: var(--panel); }
 [data-scena].at-table .menu-solo { display: block; } /* Personalizza, dal tavolo: l'ambiente si cambia guardandolo */
-[data-scena].at-table .overlay { background: rgb(var(--notte) / .8); }
-[data-scena].at-table .overlay .ghost:not(.active) { background: rgb(var(--notte) / .35); }
+[data-scena] .overlay { background: rgb(var(--notte) / .8); }
+[data-scena] .overlay .ghost:not(.active) { background: rgb(var(--notte) / .35); }
 [data-scena].at-table .sidebar { background: var(--bg); }
 /* Round, briscola e modificatore sono scritti sul tavolo: nella barra restano il tavolo e l'obiettivo. */
 [data-scena].at-table :is(#chipRound, #chipTrump, #chipMod) { display: none; }
@@ -3549,35 +3973,41 @@ button.chip.goal.static::after { display: none; }
 /* Un messaggio breve al tavolo scende dall'alto: in basso coprirebbe le carte. */
 [data-scena].at-table .toast { bottom: auto; top: calc(12px + var(--safe-top)); }
 
-/* --- telefono: il tavolo riempie lo schermo; menu, punteggio e chat sono tasti tondi --- */
+/* --- telefono: tavolo e home riempiono lo schermo; menu, punteggio e chat sono tasti tondi --- */
 
 @media (max-width: 860px), (orientation: landscape) and (max-height: 520px) {
-  [data-scena].at-table body { padding: 0; }
+  [data-scena]:is(.at-table, .at-home) body { padding: 0; }
   [data-scena] .game:not(.tut) { grid-template-columns: minmax(0, 1fr); }
-  [data-scena] .table-area { --nt: var(--safe-top); --nr: var(--safe-right); --nb: var(--safe-bottom); --nl: var(--safe-left); }
+  [data-scena] :is(.table-area, .home) { --nt: var(--safe-top); --nr: var(--safe-right); --nb: var(--safe-bottom); --nl: var(--safe-left); }
 
   /* La barra diventa un velo trasparente grande quanto il tavolo: le stesse misure, --u compresa. */
-  [data-scena].at-table .topbar { position: fixed; inset: 0; z-index: 45; display: block; padding: 0; border: 0; background: none; pointer-events: none; container: barra / size; }
-  [data-scena].at-table .topbar > * {
+  [data-scena]:is(.at-table, .at-home) .topbar { position: fixed; inset: 0; z-index: 45; display: block; padding: 0; border: 0; background: none; pointer-events: none; container: barra / size; }
+  [data-scena]:is(.at-table, .at-home) .topbar > * {
     --nl: var(--safe-left); --nb: var(--safe-bottom); --nt: var(--safe-top);
     --u: min(calc((100cqw - var(--safe-left) - var(--safe-right)) / 915), calc((100cqh - var(--safe-top) - var(--safe-bottom)) / 412));
     pointer-events: auto;
   }
-  [data-scena].at-table .brand { display: none; }
+  [data-scena]:is(.at-table, .at-home) .brand { display: none; }
   [data-scena].at-table .topbar-info { display: contents; }
   [data-scena].at-table .topbar-info .chip:not(.goal) { display: none; }
-  [data-scena].at-table .menu-tondo { display: grid; position: absolute; left: calc(var(--nl) + 10px); top: calc(var(--nt) + 8px); }
-  [data-scena].at-table .topbar-actions {
+  [data-scena]:is(.at-table, .at-home) .menu-tondo { display: grid; position: absolute; left: calc(var(--nl) + 10px); top: calc(var(--nt) + 8px); }
+  [data-scena]:is(.at-table, .at-home) .topbar-actions {
     position: absolute; left: calc(var(--nl) + 64px); top: calc(var(--nt) + 8px); display: none; flex-direction: column; gap: 0; min-width: 210px; margin: 0; padding: 6px;
     border-radius: 16px; background: var(--targa); color: var(--targa-ink); box-shadow: 0 0 0 2px var(--bordo), 0 12px 30px rgb(var(--notte) / .55); animation: rise .16s ease-out;
   }
-  [data-scena].at-table .topbar-actions.aperto { display: flex; }
-  [data-scena].at-table .topbar-actions .ghost { min-height: 44px; width: 100%; padding: 0 14px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: inherit; font-family: var(--testo); font-size: 15px; font-weight: 600; text-align: left; }
-  [data-scena].at-table .topbar-actions .ghost:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--bordo) 16%, transparent); }
-  [data-scena].at-table .topbar-actions .ghost + .ghost { border-top: 1px solid color-mix(in srgb, var(--targa-ink) 12%, transparent); border-radius: 0 0 10px 10px; }
-  [data-scena].at-table .lang :is(.l-it, .l-en) { color: color-mix(in srgb, var(--targa-ink) 72%, transparent); font-weight: 600; }
-  html[data-scena].at-table[lang="it"] .lang .l-it, html[data-scena].at-table[lang="en"] .lang .l-en { color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
-  [data-scena] .menu-stanza { display: block; padding: 6px 14px 4px; font-size: 12px; font-weight: 600; opacity: .8; }
+  [data-scena]:is(.at-table, .at-home) .topbar-actions.aperto { display: flex; }
+  /* In home il tasto e' a destra, dove stanno le impostazioni: il menu si apre verso sinistra. */
+  [data-scena].at-home .menu-tondo { left: auto; right: calc(var(--safe-right) + 12px); top: calc(var(--nt) + 9px); }
+  [data-scena] #btnStats { right: calc(var(--nr) + 64px); }
+  [data-scena].at-home .topbar-actions { left: auto; right: calc(var(--safe-right) + 12px); top: calc(var(--nt) + 60px); }
+  [data-scena].at-home .righe-menu { display: none; }
+  [data-scena].at-home .ruota { display: block; }
+  [data-scena]:is(.at-table, .at-home) .topbar-actions .ghost { min-height: 44px; width: 100%; padding: 0 14px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: inherit; font-family: var(--testo); font-size: 15px; font-weight: 600; text-align: left; }
+  [data-scena]:is(.at-table, .at-home) .topbar-actions .ghost:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--bordo) 16%, transparent); }
+  [data-scena]:is(.at-table, .at-home) .topbar-actions .ghost + .ghost { border-top: 1px solid color-mix(in srgb, var(--targa-ink) 12%, transparent); border-radius: 0 0 10px 10px; }
+  [data-scena]:is(.at-table, .at-home) .lang :is(.l-it, .l-en) { color: color-mix(in srgb, var(--targa-ink) 72%, transparent); font-weight: 600; }
+  html[data-scena]:is(.at-table, .at-home)[lang="it"] .lang .l-it, html[data-scena]:is(.at-table, .at-home)[lang="en"] .lang .l-en { color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+  [data-scena].at-table .menu-stanza { display: block; padding: 6px 14px 4px; font-size: 12px; font-weight: 600; opacity: .8; }
 
   /* L'obiettivo della missione: un biglietto sul panno, a sinistra. */
   [data-scena].at-table .chip.goal {
@@ -3619,6 +4049,15 @@ button.chip.goal.static::after { display: none; }
 @media (max-width: 860px) and (max-aspect-ratio: 17/20) {
   [data-scena] .bonus-stack { top: 58%; bottom: auto; }
 }
+/* Alla fine del round compaiono sotto la medaglia; un messaggio breve sta a sinistra, lontano dalle scritte.
+   In verticale stanno tutti e due sul panno, sopra la tua testa. */
+[data-scena].at-table .con-finale:not([hidden]) ~ .toast { left: calc(12px + var(--safe-left)); top: calc(max(40px, 4.2vw) + var(--safe-top)); max-width: 31vw; transform: none; }
+[data-scena] .con-finale:not([hidden]) ~ .bonus-stack { left: auto; right: calc(10px + var(--safe-right)); top: 37%; bottom: auto; align-items: flex-end; }
+.climb-hud .fumetto { animation-delay: 2.2s; } /* prima i bonus, che passano di li' */
+@media (max-aspect-ratio: 17/20) {
+  [data-scena].at-table .con-finale:not([hidden]) ~ .toast { top: 50%; max-width: 46vw; }
+  [data-scena] .con-finale:not([hidden]) ~ .bonus-stack { left: calc(12px + var(--safe-left)); right: auto; top: 61%; align-items: flex-start; }
+}
 @container barra (max-aspect-ratio: 17/20) {
   [data-scena].at-table .topbar > * { --u: min(calc((100cqw - var(--safe-left) - var(--safe-right)) / 520), calc((100cqh - var(--safe-top) - var(--safe-bottom)) / 752)); }
   [data-scena].at-table .chip.goal { left: auto; right: calc(var(--safe-right) + 8px); bottom: auto; top: calc(var(--nt) + 8px); max-width: calc(50cqw - 74px); }
@@ -3628,6 +4067,7 @@ button.chip.goal.static::after { display: none; }
 @media (prefers-reduced-motion: reduce) {
   [data-scena] .trick .card { animation: fade .2s ease-out backwards; }
   [data-scena] .trick .card.still, .tok i.nuovo, [data-scena] .basso.turn .tocca { animation: none; }
+  .coriandoli i, .fuochi g, .finale .eroe .turno, .fin-testa h2, .fin-medaglia, .fumetto { animation: none; }
   [data-scena] .trick .card.collect { animation: fade-out .2s ease-out var(--t0, 0ms) forwards; }
   [data-scena] .game:not(.tut) :is(.sidebar, .velo) { transition: none; }
 }

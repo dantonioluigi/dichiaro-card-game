@@ -1,7 +1,7 @@
 /* La scena del tavolo (web/scena.js, web/volti.js e la loro parte di style.css):
- * ogni personaggio ha la sua faccia, nessuno siede sopra un altro, le facce non
- * svelano una dichiarazione coperta, i disegni rispettano la CSP e lo stile non
- * lascia pezzi della scena in modalita' ufficio.
+ * ogni personaggio ha la sua faccia, nessuno siede sopra un altro (al tavolo, in home
+ * e a fine round), le facce non svelano una dichiarazione coperta, i disegni rispettano
+ * la CSP e lo stile non lascia pezzi della scena in modalita' ufficio.
  *
  *   node site/tests/scena.mjs
  */
@@ -121,6 +121,42 @@ for (let n = 1; n <= 6; n++) {
 }
 for (const n of [0, -3, 9]) check(SCENA.posti(n).largo.length > 0, `posti(${n}) non deve fermare il tavolo`);
 
+/* In home: chi aspetta sta a sinistra, perche' a destra ci sono titolo e pulsanti; in verticale in fila. */
+const waiting = SCENA.casa();
+check(waiting.length >= 3 && waiting.every((p) => VOLTI._volti.includes(p.volto) && p.carte > 0 && ["calm", "happy"].includes(p.umore)), `in home: ${JSON.stringify(waiting)}`);
+same(new Set(waiting.map((p) => p.volto)).size, waiting.length, "in home due volte la stessa faccia");
+for (const [x, w, half, where] of [["x", "w", STAGE.largo.half, "largo"], ["xx", "ww", STAGE.stretto.half, "stretto"]]) {
+  waiting.forEach((p, i) => {
+    check([p.x, p.y, p.w, p.xx, p.yy, p.ww].every(Number.isFinite), `home, palco ${where}: misure non valide`);
+    check(Math.abs(p[x]) + p[w] / 2 <= half + 10, `home, palco ${where}: ${p.volto} esce dallo schermo`);
+    if (i) check(p[x] - waiting[i - 1][x] >= .8 * (p[w] + waiting[i - 1][w]) / 2, `home, palco ${where}: ${waiting[i - 1].volto} copre ${p.volto}`);
+  });
+}
+check(waiting.every((p) => p.x + p.w / 2 < 130), "home: qualcuno finisce sotto la colonna dei pulsanti");
+
+/* A fine round: tu grande a sinistra, gli altri dietro al tavolo; le targhette non si toccano. */
+for (let n = 1; n <= 6; n++) {
+  const { eroe, posti, giu, lato } = SCENA.finale(n), where = `fine round con ${n} avversari`;
+  same(posti.length, n, `${where}: posti`);
+  check([giu, lato, ...Object.values(eroe)].every(Number.isFinite) && posti.every((p) => Object.values(p).every((v) => typeof v === "boolean" || Number.isFinite(v))), `${where}: misure non valide`);
+  check(posti[0].x - posti[0].larga / 2 >= eroe.x + 170 / 2, `${where}: la prima targhetta copre la tua`); // 170: la tua, in app.js
+  check(posti.some((p) => p.parla), `${where}: nessuno puo' dire la sua`);
+  posti.forEach((p, i) => {
+    check(p.x + p.larga / 2 <= STAGE.largo.half && p.x + p.w / 2 <= STAGE.largo.half, `${where}: il posto ${i + 1} esce dallo schermo`);
+    check(p.y - 1.11 * p.w > 60 || p.x > 100, `${where}: la testa ${i + 1} finisce sulle scritte`);
+    check(!p.parla || p.x > 150, `${where}: la nuvoletta ${i + 1} copre le scritte`);
+    if (i) check(p.x - posti[i - 1].x >= (p.larga + posti[i - 1].larga) / 2 + 2, `${where}: le targhette ${i} e ${i + 1} si toccano`);
+  });
+  const tall = SCENA.posti(n).stretto; // in verticale si resta ai posti di sempre
+  same(posti.map((p) => [p.xx, p.yy, p.tt, p.ww, p.ll, p.sotto]), tall.map((p) => [p.x, p.y, p.t, p.w, p.larga, !!p.sotto]), `${where}: i posti in verticale`);
+}
+for (const n of [0, -3, 9]) check(SCENA.finale(n).posti.length > 0, `finale(${n}) non deve fermare il tavolo`);
+
+const rain = SCENA.coriandoli();
+same(rain, SCENA.coriandoli(), "i coriandoli cadono a caso");
+check(rain.length >= 20 && rain.every((c) => c.x >= 0 && c.x <= 100 && c.r <= 0 && [0, 1, 2].includes(c.tipo)), `coriandoli: ${JSON.stringify(rain[0])}`);
+check([0, 1, 2, 3].every((q) => rain.some((c) => c.x >= q * 25 && c.x < q * 25 + 25)), "i coriandoli non coprono tutto lo schermo");
+
 /* ----------------------------------------------------------------- gli umori -- */
 
 const phases = ["bidding", "playing", "round_over", "game_over"];
@@ -163,8 +199,15 @@ for (const svg of [SCENA.ventaglio(7), SCENA.gettoni(3, 1)]) drawing(svg, "venta
 for (const scene of SCENA.AMBIENTI) {
   for (let n = 1; n <= 6; n++) drawing(SCENA.dietro(scene, n) + SCENA.tavolo(scene, "x-"), `${scene} con ${n} avversari`);
   drawing(SCENA.miniatura(scene, "m-") + SCENA.miniatura(scene, "p-"), `${scene} in piccolo, due volte nella pagina`);
+  // Tavolo, home, fine del round e della partita stanno insieme nella stessa pagina: ognuno col suo prefisso (app.js).
+  const page = ["", "h-", "f-", "e-"].map((prefix) => SCENA.dietro(scene, prefix ? 0 : 6, prefix) + SCENA.tavolo(scene, prefix)).join("") + SCENA.fuochi(scene) + SCENA.fuochi(scene);
+  drawing(page + SCENA.miniatura(scene, "m-") + SCENA.miniatura(scene, "p-"), `${scene}, tutte le scene della pagina insieme`);
   for (const lang of ["it", "en"]) check(I18N.t("scene." + scene, {}, lang) !== "scene." + scene, `l'ambiente ${scene} non ha un nome`);
 }
+
+check(SCENA.fuochi("estate").includes("<svg") && SCENA.fuochi("circolo") === "", "i fuochi d'artificio sono solo quelli dell'estate");
+const appJs = text("web/app.js");
+for (const [what, prefix] of [["home", "h-"], ["fine round", "f-"], ["fine partita", "e-"]]) check(appJs.includes(`"${prefix}"`), `${what}: app.js non usa piu' il prefisso «${prefix}» provato qui sopra`);
 
 /* ------------------------------------------------------------------ lo stile -- */
 
@@ -182,7 +225,8 @@ for (const scene of SCENA.AMBIENTI) {
 
 /* In modalita' ufficio [data-scena] non c'e': fuori dalla scena i suoi pezzi sono spenti, e chi li
  * riaccende lo fa sotto [data-scena] (o dentro una classe che sta solo li' dentro). */
-const only = ["scena-dietro", "scena-tavolo", "gente", "insegna", "posto-mio", "tondi", "velo", "menu-tondo", "menu-stanza", "menu-solo", "chiudi", "preview-scene", "fan", "tok", "tocca", "ix", "pip", "busto"];
+const only = ["scena-dietro", "scena-tavolo", "gente", "insegna", "posto-mio", "tondi", "velo", "menu-tondo", "menu-stanza", "menu-solo", "chiudi", "preview-scene", "fan", "tok", "tocca", "ix", "pip", "busto",
+  "home-scena", "modo", "con-amici", "amici-via", "matita", "finale", "chiudi-tabella"];
 const off = rules.filter((r) => /display:\s*none/.test(r.body) && !r.sel.includes("[data-scena]")).flatMap((r) => r.sel.split(", "));
 for (const cls of only) {
   check(off.some((sel) => sel === "." + cls || sel.endsWith(" ." + cls)), `.${cls} si vede anche fuori dalla scena`);
@@ -200,13 +244,20 @@ for (const cls of only) {
   check(lit, `.${cls} non si vede mai, nemmeno nella scena`);
 }
 
+/* La fine del round si vede solo quando app.js l'ha disegnata, e allora la tabella aspetta «Tutti i punti»: se no
+ * si vedrebbero tutt'e due, o un disegno vecchio (chi guarda e basta, la mano guidata). */
+const hides = (sel) => rules.some((r) => /display:\s*none/.test(r.body) && r.sel.split(", ").includes(sel));
+check(hides("[data-scena] .overlay:not(.con-finale) > .finale"), "senza niente da disegnare resta il disegno di prima");
+check(hides("[data-scena] .con-finale:not(.tabella) > .dialog"), "a fine round si vedono insieme il disegno e la tabella");
+
 /* Le carte in mano escono dal fondo: con overflow hidden il fuoco da tastiera (o di un lettore di schermo) fa scorrere il tavolo. */
 check(rules.some((r) => r.sel === "[data-scena] .table-area" && /overflow:\s*clip/.test(r.body)) && !rules.some((r) => r.sel === "[data-scena] .table-area" && /overflow:\s*(hidden|auto|scroll)/.test(r.body)),
   "il tavolo puo' scorrere sotto le dita: serve overflow: clip");
 
 /* Chi ha chiesto meno movimento: le animazioni della scena valgono piu' di quelle generali, e vanno spente apposta. */
 const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{/g)].map((m) => css.slice(m.index, css.indexOf("\n}", m.index))).join("\n");
-for (const sel of ["[data-scena] .trick .card {", "[data-scena] .trick .card.collect {", ".tok i.nuovo", "[data-scena] .basso.turn .tocca"]) {
+for (const sel of ["[data-scena] .trick .card {", "[data-scena] .trick .card.collect {", ".tok i.nuovo", "[data-scena] .basso.turn .tocca",
+  ".coriandoli i", ".fuochi g", ".finale .eroe .turno", ".fin-testa h2", ".fin-medaglia", ".fumetto"]) {
   check(reduced.includes(sel), `«${sel}» si muove anche per chi ha chiesto meno movimento`);
 }
 

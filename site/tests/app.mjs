@@ -92,6 +92,8 @@ function elementIn(page, id) {
 const element = (id) => elementIn(stores, id);
 const prop = (id, name) => (stores.get(id) || { store: {} }).store[name];
 
+const missing = new Set(); // gli elementi che questa pagina non ha: nell'app la build ne toglie qualcuno
+
 const created = []; // gli elementi che l'app crea (carte, didascalie...) con quello che gli assegna
 const focused = []; // gli elementi creati a cui l'app ha dato il fuoco (.focus()), in ordine
 let focusedId = ""; // l'ultimo elemento fisso a cui l'app ha dato il fuoco
@@ -262,7 +264,7 @@ function loadApp() {
   rootStore = newRoot();
   const own = stores;
   const page = {
-    ...document, getElementById: (id) => elementIn(own, id), documentElement: ghost(rootStore),
+    ...document, getElementById: (id) => (missing.has(id) ? null : elementIn(own, id)), documentElement: ghost(rootStore),
     querySelectorAll: (selector) => (selector === ".overlay" ? overlays.map((id) => elementIn(own, id)) : document.querySelectorAll(selector)),
   };
   element("screenHome").hidden = false; // come in index.html: la home e' lo schermo di partenza
@@ -1931,6 +1933,24 @@ const shortCampaign = () => `${prop("campaignShort", "textContent")}, ${prop("ca
   check(prop("statsOverlay", "hidden") === true, "il tasto indietro non chiude il riquadro aperto");
   check(localStore.get("trans.office") === "0", "due volte il tasto indietro accende la modalita' ufficio");
   delete globalThis.Capacitor;
+}
+
+/* --------------------------------------- nell'app niente modalita' ufficio */
+
+{
+  // Chi l'aveva lasciata accesa prima dell'aggiornamento ritrova il gioco, e due Esc (una tastiera attaccata) non fanno niente.
+  const office = () => rootStore.dataset.mode === "office" || FEEL.settings().office;
+  localStore.set("trans.office", "1");
+  await openOnHome();
+  check(office(), "sul sito la modalita' ufficio lasciata accesa non torna");
+  missing.add("btnOffice");
+  const before = listeners.keydown.length; // le pagine aperte prima ascoltano ancora: qui conta solo la tastiera di questa
+  await openOnHome();
+  check(!office() && !!rootStore.dataset.scena, "nell'app resta accesa una modalita' ufficio che non si puo' piu' spegnere");
+  for (let i = 0; i < 2; i++) for (const fn of listeners.keydown.slice(before)) fn({ key: "Escape", preventDefault() {} });
+  check(!office() && !!rootStore.dataset.scena, "nell'app due Esc accendono la modalita' ufficio");
+  missing.clear();
+  localStore.delete("trans.office");
 }
 
 {

@@ -11,6 +11,8 @@ import pathlib
 import re
 import subprocess
 import sys
+from urllib.parse import unquote
+from xml.etree import ElementTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MARKERS = ("ads.js", "TRANS_ADS", "btnAdsPrivacy", "ca-app-pub", "admob", "AdMob")
@@ -62,6 +64,16 @@ def test_la_nota_della_home_parla_di_browser_solo_nel_sito():
     assert "browser" not in app.split('id="screenHome"')[1].split("</section>")[0]
 
 
+def test_la_modalita_ufficio_c_e_solo_sul_sito():
+    web = (build() / "index.html").read_text(encoding="utf-8")
+    assert 'id="btnOffice"' in web and 'data-i18n="feel.note_office"' in web
+    app = (build("--app") / "index.html").read_text(encoding="utf-8")
+    assert "btnOffice" not in app and "note_office" not in app and "modalità ufficio" not in app.lower()
+    # Tolti quei due pezzi, la riga del volume e i pulsanti accanto restano interi.
+    assert '<p class="feel-note"><span data-i18n="feel.note">Il volume è quello di musica e video.</span></p>' in app
+    assert 'id="btnLang"' in app and 'id="btnRules"' in app
+
+
 def test_il_blocco_orizzontale_non_restringe_i_dispositivi():
     # "sensorLandscape" fa dedurre a Play il requisito screen.landscape: senza la
     # dichiarazione esplicita "required=false" la scheda perde dispositivi.
@@ -90,6 +102,21 @@ def test_l_app_android_sceglie_colore_di_sfondo_e_icone_delle_barre():
     script = (ROOT / "app" / "build.sh").read_text(encoding="utf-8")
     assert 'android:windowBackground">#0b1512' in script
     assert config["backgroundColor"] == "#0b1512"
+
+
+def test_l_icona_dell_app_ha_gli_strati_a_misura_piena():
+    # capacitor-assets li scrive a 48 punti invece di 108, con un margine attorno: l'icona
+    # esce sfocata e trascinandola se ne vede il bordo. icone.mjs li rifa' subito dopo.
+    for name, side, kind in (("icon-only", 1024, 2), ("icon-background", 1536, 2), ("icon-foreground", 1536, 6)):
+        png = (ROOT / "app" / "resources" / f"{name}.png").read_bytes()
+        assert [int.from_bytes(png[i:i + 4], "big") for i in (16, 20)] == [side, side], name
+        assert png[25] == kind, name  # 6 = con la trasparenza: serve allo strato davanti, e solo a lui
+    script = (ROOT / "app" / "build.sh").read_text(encoding="utf-8")
+    assert script.index("capacitor-assets generate") < script.index("node icone.mjs") < script.index("cap sync")
+    step = (ROOT / "app" / "icone.mjs").read_text(encoding="utf-8")
+    assert ".resize(108 * scala)" in step and "android:inset" not in step
+    # Lo sfondo dello splash e' quello della finestra: se no all'apertura si vede lo stacco.
+    assert 'const FONDO = "#0b1512"' in step
 
 
 def test_l_app_android_e_a_tutto_schermo_col_testo_al_100():
@@ -314,13 +341,15 @@ def test_la_scena_del_tavolo_viaggia_con_sito_e_app():
         assert index.index("volti.js?v=") < index.index("scena.js?v=") < index.index("app.js?v=")
 
 
-def test_il_sito_ha_la_D_nella_scheda_e_un_anteprima_della_misura_dichiarata():
+def test_il_sito_ha_nonna_pina_nella_scheda_e_un_anteprima_della_misura_dichiarata():
     dist = build()
     html = (dist / "index.html").read_text(encoding="utf-8")
     icon = re.search(r'<link rel="icon" href="data:image/svg\+xml,([^"]*)">', html)
-    # Un cancelletto non codificato chiude l'indirizzo: l'icona sparirebbe senza errori.
+    # Un cancelletto non codificato chiude l'indirizzo, e un disegno scritto male non si
+    # apre: in tutti e due i casi l'icona sparirebbe senza errori.
     assert icon and "#" not in icon.group(1)
-    assert icon.group(1).count("<path") == 2  # la D e il cuore
+    drawing = ElementTree.fromstring(unquote(icon.group(1)))
+    assert len(drawing.findall(".//{http://www.w3.org/2000/svg}circle")) == 3  # il sole e gli occhiali
     png = (dist / "anteprima.png").read_bytes()
     width, height = (int.from_bytes(png[i:i + 4], "big") for i in (16, 20))
     assert f'og:image:width" content="{width}"' in html

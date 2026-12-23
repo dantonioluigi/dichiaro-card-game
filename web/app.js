@@ -59,6 +59,10 @@
     "<path d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='2.5' " +
     "stroke-linecap='round'/></svg>";
 
+  // Nell'app la modalita' ufficio non c'e': site/build.py toglie il pulsante, e senza il
+  // pulsante non si accende in nessun modo, nemmeno se era rimasta accesa.
+  const hasOffice = !!$("btnOffice");
+
   // Due Esc ravvicinati accendono la modalita' ufficio. Solo accendono: un
   // tasto di emergenza premuto due volte nel panico non deve spegnerla.
   const PANIC_WINDOW_MS = 450;
@@ -76,7 +80,7 @@
     retryTimer: null,
     pendingBid: null,
     bidAt: 0,          // quando si e' scelto il numero
-    office: store.get("office") === "1",
+    office: hasOffice && store.get("office") === "1",
     myTurn: false,
     lastEscape: 0,
     heldSignature: "",
@@ -1555,12 +1559,13 @@
     });
 
     document.querySelector('link[rel="icon"]').href = app.office ? OFFICE_ICON : GAME_ICON;
-    $("btnOffice").textContent = app.office ? t("top.office_off") : t("top.office");
+    if (hasOffice) $("btnOffice").textContent = app.office ? t("top.office_off") : t("top.office");
     applyScene();
     markTurn(app.myTurn);
   }
 
   function setOffice(on) {
+    if (!hasOffice) return;
     app.office = on;
     store.set("office", on ? "1" : "0");
     applyMode();
@@ -4950,7 +4955,7 @@
     $("btnRematch").onclick = () => send({ type: "rematch" });
     $("btnNewGame").onclick = () => send({ type: "new_game" });
 
-    $("btnOffice").onclick = () => setOffice(!app.office);
+    if (hasOffice) $("btnOffice").onclick = () => setOffice(!app.office);
     // Sul telefono, al tavolo: il menu si chiude scegliendo, o toccando altrove.
     $("btnMenu").onclick = () => toggleMenu();
     $("btnMenuStyle").onclick = openStyle;

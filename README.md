@@ -42,8 +42,8 @@ partite per conto tuo, nel repo c'è anche il server Python completo: vedi
 | **Partita speciale** | Tre carte in più nel mazzo (Jolly, Fuga, Matto) e un modificatore ogni tanto. |
 | **Statistiche e traguardi** | Partite, dichiarazioni centrate, record e 24 traguardi, contati solo sul dispositivo. |
 
-E poi **Personalizza** (ambiente, premi, suoni, vibrazione), la [**modalità ufficio**](#modalità-ufficio)
-e il pulsante **IT | EN**.
+E poi **Personalizza** (ambiente, premi, suoni, vibrazione), il pulsante **IT | EN** e, solo sul
+sito, la [**modalità ufficio**](#modalità-ufficio).
 
 ---
 
@@ -337,6 +337,8 @@ Come è fatto, perché sia facile non rompere niente:
   il loro id, non il testo. "Briscola" in inglese è *trump*; **A PERDERE** è *MISÈRE*.
 
 ## Modalità ufficio
+
+Solo sul sito: nell'app non c'è (`site/build.py` toglie il pulsante, e senza non si accende).
 
 In alto c'è **Modalità ufficio**: il tavolo diventa grigio con un accento viola,
 le carte perdono il seme stampato al centro, niente pulsa, niente suona, e la scheda

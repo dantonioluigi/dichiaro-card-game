@@ -76,7 +76,7 @@ SOCIAL_CARD = f"""  <link rel="canonical" href="{SITE_URL}">
   <meta property="og:image" content="{SITE_URL}anteprima.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Dichiaro: una mano di carte e i numeri da dichiarare">
+  <meta property="og:image:alt" content="Dichiaro: Nonna Pina al tavolo con le carte in mano, e i numeri da dichiarare">
   <meta property="og:locale" content="it_IT">
   <meta name="twitter:card" content="summary_large_image">
 """
@@ -101,6 +101,14 @@ HOME_NOTE = """    <p class="tagline small" data-i18n="home.p2p_note">Versione s
 #: Nell'app di browser non ce ne sono: la stessa nota, detta per il telefono.
 APP_HOME_NOTE = """    <p class="tagline small" data-i18n="home.app_note">Senza account e senza server: con gli amici si gioca da telefono a telefono.</p>
 """
+
+#: La modalita' ufficio c'e' solo sul sito: dall'app la build toglie il pulsante (senza,
+#: app.js non la accende) e la frase di Personalizza che ne parla.
+OFFICE = (
+    '    <button class="ghost" id="btnOffice" type="button" title="Doppio Esc per attivarla al volo"'
+    ' data-i18n-attr="title:top.office_title">Modalità ufficio</button>\n',
+    ' <span data-i18n="feel.note_office">In modalità ufficio è tutto muto.</span>',
+)
 
 LOBBY_NOTE = """      <p class="hint warn" id="p2pHostNote" data-i18n="lobby.host_note" hidden>Il tavolo vive in questa scheda:
       se la chiudi, la partita finisce per tutti.</p>
@@ -302,6 +310,9 @@ def transform_index(html: str, version: str) -> str:
         "      <div class=\"lobby-body\">\n",
         LOBBY_NOTE + "\n      <div class=\"lobby-body\">\n",
     )
+    if APP:
+        for piece in OFFICE:
+            swap(piece, "")
     return html
 
 

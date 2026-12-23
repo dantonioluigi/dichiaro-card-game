@@ -45,8 +45,10 @@ python3 ../site/build.py --app
 npm ci
 [ -d android ] || npx cap add android
 
-# Icone e splash dalle immagini di resources/.
+# Icone e splash dalle immagini di resources/. Quelle di Android 7 vanno bene come le
+# fa capacitor-assets; strati dell'icona e splash li rifa' icone.mjs, dov'e' scritto perche'.
 npx capacitor-assets generate --android --assetPath resources
+node icone.mjs
 npx cap sync android
 
 sed -i -E "s/versionCode [0-9]+/versionCode ${VERSION_CODE}/; s/versionName \".*\"/versionName \"${VERSION_NAME}\"/" \

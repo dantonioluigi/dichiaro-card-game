@@ -2215,7 +2215,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .camp-score { padding: .15rem .6rem; }
   .camp-bar { margin: .35rem auto .4rem; height: 4px; }
   .camp-chapter h3 { margin: 0; }
-  .camp-chapter .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .camp-chapter .hint { max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .camp-path { height: 150px; margin: .15rem 0; --disc: 38px; }
   .camp-mission.now { --disc: 44px; }
   .camp-mission, .camp-prize { width: 96px; margin-left: -48px; gap: .1rem; }

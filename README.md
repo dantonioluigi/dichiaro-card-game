@@ -42,7 +42,7 @@ partite per conto tuo, nel repo c'è anche il server Python completo: vedi
 | **Partita speciale** | Tre carte in più nel mazzo (Jolly, Fuga, Matto) e un modificatore ogni tanto. |
 | **Statistiche e traguardi** | Partite, dichiarazioni centrate, record e 24 traguardi, contati solo sul dispositivo. |
 
-E poi **Personalizza** (premi, suoni, vibrazione), la [**modalità ufficio**](#modalità-ufficio)
+E poi **Personalizza** (ambiente del tavolo, premi, suoni, vibrazione), la [**modalità ufficio**](#modalità-ufficio)
 e il pulsante **IT | EN**.
 
 ---
@@ -120,6 +120,16 @@ anche le carte speciali («gioca Matto come Jolly»).
 **Da tastiera.** Si gioca anche senza mouse: Tab porta sulle carte che puoi giocare,
 Invio o spazio le giocano, e per dichiarare bastano le cifre e Invio. Le carte hanno
 un nome per i lettori di schermo («Fante di picche»).
+
+**L'ambiente.** Il tavolo è un posto, con chi gioca seduto intorno e le carte in primo
+piano. Ce ne sono due, da scegliere in *Personalizza*: **Sera d'estate** (una terrazza
+sul mare, quello di partenza) e **Il circolo dal vivo** (il panno sotto la lampada).
+Vale solo sul proprio dispositivo: gli altri vedono il loro. Ogni bot ha il suo volto;
+a una persona ne tocca uno fra sei, che dipende dal nome ed è lo stesso per tutti. Le
+facce seguono quello che al tavolo si vede già: una dichiarazione coperta non la
+svelano. In modalità ufficio resta il tavolo grigio. Per aggiungere un ambiente: i
+disegni in `web/scena.js`, i colori sotto `[data-scena="…"]` in `web/style.css` e il
+nome in `web/i18n.js`; quello che manca lo dice `site/tests/scena.mjs`.
 
 **Suoni e vibrazione.** Carta giocata, presa, il tuo turno, dichiarazione centrata o
 mancata, stelle e premi hanno un suono breve, sintetizzato nella pagina (niente file
@@ -710,6 +720,8 @@ web/                client, HTML/CSS/JS senza build step
   app.js            tutta la UI, su un trasporto astratto
   i18n.js           italiano e inglese
   feel.js           suoni (WebAudio) e vibrazione
+  volti.js          i personaggi disegnati: un volto per ogni bot, sei per le persone
+  scena.js          gli ambienti del tavolo: chi siede dove, che faccia fa, i disegni
 site/               versione senza server, per GitHub Pages e per l'app
   js/engine.js      porto in JS di trans/, più le carte speciali
   js/bots.js        porto in JS dei bot
@@ -802,6 +814,7 @@ node site/tests/campaign.mjs         # campagna: dati, obiettivi, premi, ogni mi
 node site/tests/specials.mjs         # Partita speciale: carte, modificatori, bot che la giocano
 node site/tests/daily.mjs            # sfida del giorno: uguale per tutti, tarata, distintivi
 node site/tests/feel.mjs             # suoni e vibrazione, muti in ufficio e a interruttore spento
+node site/tests/scena.mjs            # la scena del tavolo: volti, posti, umori, stile dei due ambienti
 node site/tests/stats.mjs            # statistiche e traguardi, ogni partita contata una volta
 node site/tests/asso.mjs             # il quarto livello dei bot: legale, non sbircia, batte gli esperti
 node site/tests/resume.mjs           # la partita salvata: fermata a meta' e ripresa, finisce uguale

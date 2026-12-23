@@ -120,6 +120,9 @@ def test_health_and_index_are_served(client):
     assert page.text.index("/static/i18n.js") < page.text.index("/static/app.js")
     assert client.get("/static/feel.js").status_code == 200
     assert page.text.index("/static/feel.js") < page.text.index("/static/app.js")
+    # La scena del tavolo: prima i volti, che scena.js usa.
+    assert client.get("/static/volti.js").status_code == client.get("/static/scena.js").status_code == 200
+    assert page.text.index("/static/volti.js") < page.text.index("/static/scena.js") < page.text.index("/static/app.js")
 
 
 def test_fonts_are_served_and_allowed_by_the_policy(client):
@@ -127,7 +130,7 @@ def test_fonts_are_served_and_allowed_by_the_policy(client):
     # also needs font-src, or every browser falls back to the system font.
     page = client.get("/")
     assert "font-src 'self'" in page.headers["content-security-policy"]
-    for name in ("bodoni-moda", "titillium-web-400", "titillium-web-600", "titillium-web-700"):
+    for name in ("bodoni-moda", "titillium-web-400", "titillium-web-600", "titillium-web-700", "caprasimo", "outfit"):
         font = client.get(f"/static/fonts/{name}.woff2")
         assert font.status_code == 200 and font.content[:4] == b"wOF2", name
 

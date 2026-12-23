@@ -115,6 +115,11 @@
     stats: null,       // statistiche e traguardi, letti da trans.stats (si rileggono se un'altra scheda li cambia)
     statsTab: "numbers",
     coach: null,       // il passo della mano guidata che si vede (state.tutorial), o null
+    scene: "",         // la scena disegnata adesso: ambiente e numero di avversari
+    people: [],        // i busti al tavolo, uno per posto: restano da un ridisegno all'altro
+    peopleKey: "",
+    tricksSeen: [],    // le prese di ognuno all'ultimo ridisegno: un gettone nuovo salta una volta
+    blinkTimer: null,
   };
 
   // La chat: solo frasi pronte ed emoji. Stessa lista di site/js/chat.js e di
@@ -219,7 +224,8 @@
     el.setAttribute("aria-label", task ? t("card.task", { name: cardName(rank, suit) }) : cardName(rank, suit));
     const symbol = SUITS[suit] || "?";
     el.innerHTML =
-      (court ? figureSvg(rank, suit) : "") +
+      (court ? figureSvg(rank, suit) + VOLTI.figura(rank) : `<span class="pip">${VOLTI.seme(suit)}</span>`) +
+      `<span class="ix"><b>${rank}</b>${VOLTI.seme(suit)}</span>` +
       `<span class="corner"><span>${rank}</span><span>${symbol}</span></span>` +
       `<span class="pip-big">${symbol}</span>` +
       `<span class="corner br"><span>${rank}</span><span>${symbol}</span></span>` +
@@ -580,6 +586,9 @@
     $("screenClimb").hidden = which !== "climb";
     $("screenLobby").hidden = which !== "lobby";
     $("screenGame").hidden = which !== "game";
+    document.documentElement.classList.toggle("at-table", which === "game");
+    if (which !== "game") { toggleMenu(false); toggleScores(false); }
+    $("btnMenuStyle").hidden = which !== "game" || !campaignAvailable();
     $("topbarInfo").hidden = which === "home" || which === "campaign" || which === "daily" || which === "climb";
     // A un tavolo la barra serve al gioco: Personalizza c'e' in home e nella campagna.
     $("btnStyle").hidden = !campaignAvailable() || !(which === "home" || which === "campaign");
@@ -869,6 +878,7 @@
     $("chipMod").title = modText ? t(modText[1]) : "";
     // Sul telefono non ci stanno tutti: il cartellino del tavolo cede il posto.
     $("chipRoom").classList.toggle("spare", !!modText);
+    $("menuRoom").textContent = tableChip(state);
 
     // Presa chiusa e turno che arriva: si sentono qui, una volta sola.
     const held = app.heldSignature;
@@ -883,6 +893,8 @@
       if (!wonTrick) feel.play("turn");
       feel.buzz("turn");
     }
+    renderPeople(g, me, view, app.heldSignature !== held ? view.winner : null);
+    renderSign(g);
     renderSeats(g, me);
     renderChat(state);
     renderTrick(g, me);
@@ -894,6 +906,149 @@
     renderOverlays(state, g);
     renderCoach(g);
     $("btnLastTrick").hidden = !g.last_trick;
+    $("btnRoundLast").hidden = !g.last_trick;
+  }
+
+  /* -------------------------------------------------------------- la scena -- */
+
+  // Il disegno intorno al tavolo (scena.js) e i volti (volti.js). L'ambiente si sceglie in
+  // Personalizza e vale solo qui: agli altri non si manda niente.
+  const { SCENA, VOLTI } = window;
+  const SCENE_NAMES = { estate: "scene.estate", circolo: "scene.circolo" };
+  const sceneId = () => (SCENA.AMBIENTI.includes(store.get("scena")) ? store.get("scena") : SCENA.AMBIENTI[0]);
+  // La scena si misura sul riquadro del tavolo: un browser che non lo sa fare tiene il tavolo di prima.
+  const sceneWorks = () => !window.CSS || !window.CSS.supports || window.CSS.supports("width", "1cqw");
+
+  /** L'ambiente scelto; in modalita' ufficio nessuno. */
+  function applyScene() {
+    const root = document.documentElement;
+    if (app.office || !sceneWorks()) delete root.dataset.scena;
+    else root.dataset.scena = sceneId();
+    const g = app.state && app.state.game;
+    if (g) drawScene(g.players.length - 1);
+  }
+
+  /** Sfondo e tavolo: un disegno grande, che si rifa' solo quando cambia. */
+  function drawScene(opponents) {
+    const key = sceneId() + ":" + opponents;
+    if (app.scene === key) return;
+    app.scene = key;
+    $("scenaBack").innerHTML = SCENA.dietro(sceneId(), opponents);
+    $("scenaTable").innerHTML = SCENA.tavolo(sceneId());
+    for (const n of [1, 2, 3, 4, 5, 6]) $("screenGame").classList.toggle("con-" + n, n === opponents);
+  }
+
+  /** Mette in un riquadro i figli nuovi, lasciando dov'erano quelli rimasti uguali. A ogni mossa cambiano
+   *  una carta e due targhette: rifare anche le altre, disegnate, e' quasi tutto il lavoro del telefono. */
+  function putChildren(box, fresh) {
+    const old = Array.from(box.children);
+    fresh.forEach((el, i) => {
+      if (!old[i]) box.appendChild(el);
+      else if (!old[i].isEqualNode(el)) box.replaceChild(el, old[i]);
+      else { old[i].onclick = el.onclick; old[i].onkeydown = el.onkeydown; } // i gesti di adesso, non quelli di prima
+    });
+    for (const el of old.slice(fresh.length)) box.removeChild(el);
+  }
+
+  const setVars = (el, vars) => { for (const [name, value] of Object.entries(vars)) el.style.setProperty("--" + name, String(value)); };
+
+  /** Dove sta un posto (0 sei tu, poi gli avversari da sinistra), per il palco largo e per quello
+   *  stretto di chi gioca in verticale. */
+  function placeVars(offset, places) {
+    const wide = places.largo[offset - 1], tall = places.stretto[offset - 1];
+    return { x: wide.x, y: wide.y, t: wide.t, w: wide.w, l: wide.larga, xx: tall.x, yy: tall.y, tt: tall.t, ww: tall.w, ll: tall.larga };
+  }
+
+  /** Le persone al tavolo. I busti restano gli stessi da un ridisegno all'altro: cambiano solo
+   *  l'umore, il turno e chi se n'e' andato.
+   *  @param winner  il posto di chi ha appena preso (il suo busto fa un salto), o null */
+  function renderPeople(g, me, view, winner) {
+    const total = g.players.length;
+    const anchor = me == null ? 0 : me;
+    drawScene(total - 1);
+    const faces = SCENA.facce(g.players);
+    const key = JSON.stringify([faces, anchor]);
+    if (app.peopleKey !== key) {
+      app.peopleKey = key;
+      const places = SCENA.posti(total - 1);
+      $("scenaPeople").innerHTML = "";
+      $("scenaSelf").innerHTML = "";
+      app.people = faces.map((face, i) => {
+        const offset = (i - anchor + total) % total;
+        const el = document.createElement("div");
+        el.className = "persona";
+        el.innerHTML = '<div class="alone"></div>' + VOLTI.svg(face, "");
+        for (const [name, value] of Object.entries(VOLTI.colori(face))) el.style.setProperty(name, value);
+        if (offset) setVars(el, placeVars(offset, places));
+        $(offset ? "scenaPeople" : "scenaSelf").appendChild(el);
+        return el;
+      });
+    }
+    g.players.forEach((p, i) => {
+      const el = app.people[i];
+      el.dataset.mood = SCENA.umore(p, { fase: g.phase, tipo: g.round.kind, vince: view.winner === i });
+      el.classList.toggle("turno", !!p.is_turn);
+      el.classList.toggle("assente", !p.is_bot && p.connected === false);
+    });
+    if (winner !== null && app.people[winner] && !reducedMotion()) {
+      app.people[winner].animate(
+        [{ translate: "0 0" }, { translate: "0 -9px", offset: .35 }, { translate: "0 2px", offset: .65 }, { translate: "0 0" }],
+        { duration: 600, easing: "cubic-bezier(.3, 0, .3, 1)" });
+    }
+    if (!app.blinkTimer) blinkLater();
+  }
+
+  /** Ogni tanto qualcuno sbatte le palpebre. Uno alla volta e con un timer: un'animazione che non
+   *  finisce, dentro un disegno, farebbe lavorare il telefono a tavolo fermo. */
+  function blinkLater() {
+    app.blinkTimer = setTimeout(() => {
+      app.blinkTimer = null;
+      if ($("screenGame").hidden || !document.documentElement.dataset.scena) return; // riparte dal prossimo ridisegno
+      const el = app.people[Math.floor(Math.random() * app.people.length)];
+      const eyes = el && el.dataset.mood !== "happy" && el.querySelector(".eyes"); // chi ha gli occhiali da sole no
+      if (eyes && document.visibilityState === "visible" && !reducedMotion()) {
+        eyes.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(.08)" }, { transform: "scaleY(1)" }], 170);
+      }
+      blinkLater();
+    }, 1400 + Math.random() * 2600);
+  }
+
+  /** In alto fra le persone: a che round si e', con quante carte e quale briscola. */
+  function renderSign(g) {
+    const trump = g.round.trump;
+    const rule = modifierKind(g.round.modifier);
+    // Nella nota solo le regole che contano mentre si gioca: la briscola diversa e' gia' accesa qui
+    // accanto, «senza impiccato» riguarda le dichiarazioni e sta sul panno finche' si fanno.
+    // Il buio conta solo finche' si dichiara (e li' lo dice la domanda): cede il posto a una regola.
+    const mod = rule === "trump" || rule === "no_hook" ? null : modifierText(g.round.modifier);
+    const kind = g.round.kind === "misere" || (g.round.kind === "blind" && !mod) ? tr(g.round.kind_label) : "";
+    const note = mod ? t("mod.chip", { name: t(mod[0]) }) : kind;
+    const strange = !trump || rule === "trump";
+    $("tableSign").innerHTML =
+      // Alla mano guidata niente numero del round: ce n'e' uno solo.
+      (app.coach ? "" : `<div class="ins-round"><span>${th("center.round", { n: num(g.round.number), total: num(g.round.total) })}</span>` +
+        `<span class="ins-carte">${th(Number(g.round.cards) === 1 ? "center.cards_one" : "center.cards", { n: num(g.round.cards) })}</span></div>`) +
+      `<div class="ins-briscola${strange ? " strana" : ""}">` +
+      (trump
+        ? VOLTI.seme(trump, "seme-" + trump) + `<span>${escapeHtml(t("sign.trump"))}<span class="sr-only"> ${escapeHtml(SUIT_KEYS[trump] ? t(SUIT_KEYS[trump]) : "")}</span></span>`
+        : `<span>${escapeHtml(t("chip.no_trump"))}</span>`) + "</div>" +
+      (note ? `<div class="ins-nota">${escapeHtml(note)}</div>` : "");
+  }
+
+  /** I tasti tondi del telefono: il menu al posto della barra, il cassetto di punteggio e diario. */
+  function toggleMenu(open = !$("btnMenu").classList.contains("aperto")) {
+    $("btnMenu").classList.toggle("aperto", open);
+    $("btnMenu").setAttribute("aria-expanded", String(open));
+    $("topbarActions").classList.toggle("aperto", open);
+  }
+
+  function toggleScores(open = !$("screenGame").classList.contains("cassetto")) {
+    const inside = $("sidebar").contains(document.activeElement);
+    $("screenGame").classList.toggle("cassetto", open);
+    $("btnScores").setAttribute("aria-expanded", String(open));
+    // Chi usa la tastiera o la voce entra nel cassetto, e chiudendolo torna al tasto che l'ha aperto.
+    if (open) $("btnCloseScores").focus();
+    else if (inside) $("btnScores").focus();
   }
 
   /* ------------------------------------------------------- mano guidata -- */
@@ -938,20 +1093,36 @@
   }
 
   function renderSeats(g, me) {
-    const ring = $("seatsRing");
-    ring.innerHTML = "";
     app.seatPos = {};
     const total = g.players.length;
     const anchor = me == null ? 0 : me;
+    const places = SCENA.posti(total - 1);
+    // Il gettone di una presa appena fatta salta una volta sola.
+    const seen = app.tricksSeen;
+    app.tricksSeen = g.players.map((p) => p.tricks);
 
-    g.players.forEach((p, i) => {
+    putChildren($("seatsRing"), g.players.map((p, i) => {
       const offset = ((i - anchor) % total + total) % total;
       const pos = seatPosition(offset, total);
-      if (p.id) app.seatPos[p.id] = pos;
       const el = document.createElement("div");
       el.className = "player-seat" + (p.is_turn ? " turn" : "") + (i === me ? " self" : "");
       el.style.setProperty("--x", pos.x + "%");
-      el.style.top = pos.y + "%";
+      el.style.setProperty("--y", pos.y + "%");
+      // Il posto nella scena: il tuo e' in basso, gli altri dietro al tavolo.
+      if (offset) {
+        pos.scene = placeVars(offset, places);
+        setVars(el, Object.fromEntries(Object.entries(pos.scene).map(([name, value]) => ["s" + name, value])));
+        if (places.largo[offset - 1].due) el.classList.add("due");
+        // In verticale nome e conto vanno su due righe dove i vicini sono stretti, e per chi ha un
+        // titolo o un nome lungo.
+        const long = String(p.name).length > 11;
+        if (long) el.classList.add("lunga");
+        if (places.stretto[offset - 1].due || long || (p.look && p.look.title)) el.classList.add("due-v");
+        if (places.stretto[offset - 1].sotto) el.classList.add("sotto");
+        if (total > 3 && offset === 1) el.classList.add("primo");
+        if (total > 3 && offset === total - 1) el.classList.add("ultimo");
+      } else el.classList.add("basso");
+      if (p.id) app.seatPos[p.id] = pos;
 
       const marks = [];
       if (p.is_dealer) marks.push(`<span class="dot dealer" title="${escapeHtml(t("seat.dealer"))}">◆</span>`);
@@ -972,13 +1143,18 @@
       const bid = renderBidBadge(g, p);
       const title = lookName("title", p.look && p.look.title);
       if (title) el.classList.add("look-" + p.look.title);
+      const fresh = g.phase !== "bidding" && seen.length === total && p.tricks > seen[i];
       el.innerHTML =
+        (offset ? SCENA.ventaglio(p.cards_left) : `<span class="tocca" aria-hidden="true">${escapeHtml(t("hand.your_turn"))}</span>`) +
+        `<div class="targa">` +
         `<span class="${avatarClass(p.name, i === me)}" aria-hidden="true">${escapeHtml(initialOf(p.name))}</span>` +
         `<div class="seat-body">` +
         `<div class="nm">${escapeHtml(p.name)} ${marks.join("")}</div>` +
         (title ? `<div class="seat-title">${escapeHtml(title)}</div>` : "") +
+        (replaced ? `<div class="seat-title via" aria-hidden="true">${escapeHtml(t("seat.bot_in"))}</div>` : "") +
         `<div class="meta">${who}${p.cards_left ? th("seat.cards", { n: num(p.cards_left) }) : ""}</div>` +
-        `</div>` + bid;
+        `</div>` + bid + `</div>` +
+        SCENA.gettoni(p.bid_hidden ? null : p.bid, p.tricks, { misere: g.round.kind === "misere", nuovo: fresh });
       // Toccando una persona si apre il suo riquadro (anche da tastiera). I bot no.
       if (i !== me && !p.is_bot && p.id) {
         el.classList.add("tappable");
@@ -993,8 +1169,8 @@
           open();
         };
       }
-      ring.appendChild(el);
-    });
+      return el;
+    }));
   }
 
   function renderBidBadge(g, p) {
@@ -1045,7 +1221,6 @@
 
   function renderTrick(g, me) {
     const area = $("trickArea");
-    area.innerHTML = "";
     const view = trickView(g);
     const total = g.players.length;
     const anchor = me == null ? 0 : me;
@@ -1063,9 +1238,26 @@
       ? seatPosition(((view.winner - anchor) % total + total) % total, total)
       : null;
 
+    // Nella scena ogni posto ha il suo spazio sulla riga delle carte, e la carta parte da chi la
+    // gioca: dal petto di chi sta di fronte, dalla tua mano se sei tu.
+    const slots = SCENA.presa(total - 1);
+    const places = SCENA.posti(total - 1);
+    const from = (offset) => (offset
+      ? { x: places.largo[offset - 1].x, y: places.largo[offset - 1].y - 253, xx: places.stretto[offset - 1].x, yy: places.stretto[offset - 1].y - 290 }
+      : null);
+    const mySlot = $("mySlot");
+    const waiting = me != null && g.legal_cards.length > 0 && !(view.winner !== null && view.winner !== undefined);
+    mySlot.hidden = !waiting;
+    if (waiting) {
+      setVars(mySlot, { sx: slots[0].x, sy: slots[0].y, k: SCENA.scalaPresa(total - 1) });
+      mySlot.innerHTML = g.lead_suit
+        ? `<span>${escapeHtml(t("slot.lead"))}</span>${VOLTI.seme(g.lead_suit, "seme-" + g.lead_suit)}`
+        : `<span>${escapeHtml(t("slot.you_lead"))}</span>`;
+    }
+
     const shown = [];
     let fresh = 0;
-    view.plays.forEach((play, n) => {
+    const cards = view.plays.map((play, n) => {
       const offset = ((play.player - anchor) % total + total) % total;
       const seat = seatPosition(offset, total);
       // Solo l'ultima carta giocata cade sul panno: le altre ci sono gia'.
@@ -1078,14 +1270,24 @@
       el.style.setProperty("--dx", ((seat.x - 50) * spread).toFixed(2));
       el.style.setProperty("--dy", ((seat.y - 50) * spread).toFixed(2));
       el.style.setProperty("--rot", ((n * 7) % 13 - 6) + "deg");
+      const slot = slots[offset], start = from(offset) || { x: 0, y: 150, xx: 0, yy: 190 };
+      setVars(el, {
+        sx: slot.x, sy: slot.y, sr: slot.r + "deg", k: SCENA.scalaPresa(total - 1),
+        fx: start.x - slot.x, fy: start.y - slot.y, gx: start.xx - slot.x, gy: start.yy - slot.y,
+      });
       if (collecting) {
         el.style.setProperty("--to-x", target.x + "%");
         el.style.setProperty("--to-y", target.y + "%");
+        const to = from(((view.winner - anchor) % total + total) % total) || { x: -390, y: 150, xx: -210, yy: 150 };
+        setVars(el, { wx: to.x - slot.x, wy: to.y - slot.y, vx: to.xx - slot.x, vy: to.yy - slot.y });
         el.style.setProperty("--t0", -(now - collectFrom) + "ms");
       }
-      area.appendChild(el);
       if (motion === "") fresh++;
+      // Quella caduta per ultima ora e' ferma: e' la stessa, non va rifatta.
+      if (motion === "still" && area.children[n]) area.children[n].classList.add("still");
+      return el;
     });
+    putChildren(area, cards);
     app.trickShown = shown;
     if (fresh && app.cueLive) feel.play("card");
   }
@@ -1096,6 +1298,9 @@
     const mod = view.plays.length ? "" : modifierLine(g);
     // Sul telefono, col modificatore, il numero del round lascia il posto al suo nome.
     center.classList.toggle("with-mod", !!mod);
+    // Nella scena il numero del round sta gia' in alto: qui restano solo i round speciali e le loro
+    // regole, e solo finche' si dichiara.
+    center.classList.toggle("muto", g.phase !== "bidding" || (g.round.kind === "normal" && !mod));
     if (view.plays.length) { center.innerHTML = ""; return; }
     const label = g.round.kind === "normal" ? "" : g.round.kind_label;
     center.innerHTML = (label
@@ -1122,10 +1327,8 @@
 
   function renderHand(g) {
     const hand = $("hand");
-    // Ogni ridisegno ricrea le carte: chi gioca da tastiera deve restare dov'era.
     const active = document.activeElement;
     const focused = active && active.dataset && hand.contains(active) ? active.dataset.card : null;
-    hand.innerHTML = "";
     const status = $("handStatus");
 
     // A ogni round le carte arrivano dal mazzo; al buio, si girano quando tutti
@@ -1146,6 +1349,9 @@
     const motion = now - app.dealAt < DEAL_MS ? "deal" : now - app.revealAt < REVEAL_MS ? "reveal" : "";
     const since = motion === "deal" ? now - app.dealAt : now - app.revealAt;
     const count = g.hand_hidden ? g.round.cards : g.hand.length;
+    hand.style.setProperty("--n", String(Math.max(count, 1)));
+    // Nella scena la riga sopra la mano serve mentre si dichiara: chi parla, o la regola del round.
+    status.classList.toggle("dichiara", g.phase === "bidding" && !(myTurnToBid(g) && !modifierText(g.round.modifier)));
     // Il ventaglio: le carte ai lati ruotano e scendono un poco.
     const fan = (el, i) => {
       const off = i - (count - 1) / 2;
@@ -1158,23 +1364,21 @@
     };
 
     if (g.hand_hidden) {
-      for (let i = 0; i < g.round.cards; i++) {
+      putChildren(hand, Array.from({ length: g.round.cards }, (_, i) => {
         const back = backEl(motion === "deal" ? "deal" : "");
         fan(back, i);
-        hand.appendChild(back);
-      }
+        return back;
+      }));
       status.innerHTML = th("hand.blind");
       return;
     }
 
     const legal = new Set(g.legal_cards);
     const myTurn = g.phase === "playing" && legal.size > 0;
-    let first = null;
-    let restored = false;
     // La mano guidata indica una carta: solo quella si illumina e si gioca.
     const wanted = app.coach && app.coach.card;
     hand.classList.toggle("coaching", !!wanted);
-    g.hand.forEach((code, i) => {
+    putChildren(hand, g.hand.map((code, i) => {
       const playable = legal.has(code) && (!wanted || code === wanted);
       const picked = code === app.pendingMatto ? "picked " : "";
       const target = wanted === code ? " coach-target" : "";
@@ -1190,15 +1394,16 @@
           e.preventDefault();
           playFromHand(code, true);
         };
-        first = first || el;
       }
-      hand.appendChild(el);
-      if (code === focused && el.tabIndex === 0) { el.focus(); restored = true; }
-    });
-    // Chi ha giocato da tastiera, al turno dopo si ritrova sulla prima carta giocabile
-    // invece di ripartire col Tab dalla barra in alto.
+      return el;
+    }));
+    // Una carta rifatta perde il fuoco: chi gioca da tastiera deve restare dov'era, e al turno
+    // dopo ritrovarsi sulla prima giocabile invece di ripartire col Tab dalla barra in alto.
+    const able = Array.from(hand.children).filter((el) => el.tabIndex === 0);
+    const again = able.find((el) => el.dataset.card === focused);
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (!restored && first && app.handByKeyboard && lost) first.focus();
+    if (again && again !== document.activeElement) again.focus();
+    else if (!again && able.length && app.handByKeyboard && lost) able[0].focus();
 
     status.innerHTML = handStatusText(g, myTurn);
   }
@@ -1302,6 +1507,7 @@
 
     document.querySelector('link[rel="icon"]').href = app.office ? OFFICE_ICON : GAME_ICON;
     $("btnOffice").textContent = app.office ? t("top.office_off") : t("top.office");
+    applyScene();
     markTurn(app.myTurn);
   }
 
@@ -1363,17 +1569,15 @@
   }
 
   function renderScores(g, me) {
-    const table = $("scoreTable");
-    table.innerHTML = "";
-    g.standings.forEach((row, i) => {
+    putChildren($("scoreTable"), g.standings.map((row, i) => {
       const tr = document.createElement("tr");
       if (me != null && g.players[me] && g.players[me].id === row.id) tr.className = "me";
       tr.innerHTML =
         `<td class="rank">${i + 1}.</td>` +
         `<td>${escapeHtml(row.name)}</td>` +
         `<td class="pts">${num(row.score)}</td>`;
-      table.appendChild(tr);
-    });
+      return tr;
+    }));
   }
 
   /** Chi ha vinto, dalla classifica: "Vince Anna con 113 punti", pareggi compresi. */
@@ -1413,7 +1617,7 @@
   function renderLog(g, chat) {
     const box = $("log");
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    box.innerHTML = "";
+    const lines = [];
     const over = g.phase === "game_over" ? winnerText(g) : "";
     // Ogni riga sta nel round aperto dall'ultima "Round N/T" sopra di lei; quelle
     // prima della prima, nel round precedente.
@@ -1425,7 +1629,7 @@
       const div = document.createElement("div");
       const text = over && GAME_OVER_LINE.test(line) ? t("log.game_over", { winner: over }) : tr(line, app.mattoAs[round]);
       suitText(div, text);
-      box.appendChild(div);
+      lines.push(div);
     });
     const you = app.state ? app.state.you : null;
     (chat || []).forEach((c) => {
@@ -1440,6 +1644,7 @@
       if (other) {
         who.type = "button";
         who.className = "chat-who";
+        who.dataset.id = c.id; // due persone con lo stesso nome: righe uguali, riquadri diversi
         who.title = t("player.open", { name: c.name });
         who.onclick = () => openPlayer({ id: c.id, name: c.name });
       }
@@ -1447,8 +1652,11 @@
       text.textContent = " " + chatText(c);
       div.appendChild(who);
       div.appendChild(text);
-      box.appendChild(div);
+      lines.push(div);
     });
+    // Il diario scorre: le righe uscite in alto se ne vanno, le altre restano dove sono.
+    while (box.children[0] && lines[0] && !box.children[0].isEqualNode(lines[0])) box.removeChild(box.children[0]);
+    putChildren(box, lines);
     if (atBottom) box.scrollTop = box.scrollHeight;
   }
 
@@ -1635,6 +1843,7 @@
   function renderChat(state) {
     const allowed = chatAllowed(state);
     $("btnChat").hidden = !allowed;
+    $("btnRoundChat").hidden = !allowed;
     if (!allowed) closeChat();
     // Le nuvolette solo per i messaggi nuovi: entrando, quelli vecchi stanno nel diario.
     if (app.chatRoom !== state.room) {
@@ -1660,7 +1869,10 @@
     // In alto sul tavolo la nuvoletta uscirebbe dal panno: va sotto il posto.
     el.className = "bubble" + (pos.y < 40 ? " below" : "") + (CHAT_EMOJI.includes(c.say) ? " emoji" : "");
     el.style.setProperty("--x", pos.x + "%");
-    el.style.top = pos.y + "%";
+    el.style.setProperty("--y", pos.y + "%");
+    // Nella scena esce dal petto di chi parla, o sopra la tua testa.
+    if (pos.scene) setVars(el, { sx: pos.scene.x, st: pos.scene.t, sxx: pos.scene.xx, stt: pos.scene.tt });
+    else el.classList.add("mia");
     const who = document.createElement("span");
     who.className = "sr-only";
     who.textContent = c.name + ": ";
@@ -2606,6 +2818,8 @@
   function openStyle() {
     app.peekCards = null;
     applyCards();
+    // Titolo e tavolo valgono dal prossimo tavolo che crei: in mezzo a una partita non si scelgono.
+    for (const id of ["styleHint", "titleGroup", "feltGroup"]) $(id).hidden = !$("screenGame").hidden;
     fillStyle();
     $("styleOverlay").hidden = false;
   }
@@ -2619,8 +2833,39 @@
     $("styleOverlay").hidden = true;
   }
 
+  /** Gli ambienti, da scegliere guardandoli; il tavolo di prova e' quello dell'ambiente scelto. */
+  function fillScenes() {
+    $("sceneGroup").hidden = app.office || !sceneWorks();
+    const box = $("styleScene");
+    box.innerHTML = "";
+    for (const id of SCENA.AMBIENTI) {
+      const chosen = sceneId() === id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "scene-btn" + (chosen ? " active" : "");
+      btn.setAttribute("aria-pressed", String(chosen));
+      btn.dataset.value = id;
+      btn.dataset.scena = id; // ognuno coi suoi colori
+      btn.innerHTML = SCENA.miniatura(id, `m-${id}-`) + `<span>${escapeHtml(t(SCENE_NAMES[id]))}</span>`;
+      btn.onclick = () => {
+        store.set("scena", id);
+        applyScene();
+        fillStyle();
+        // I pulsanti sono stati ridisegnati: chi usa la tastiera resta su quello che ha scelto.
+        const again = Array.from(box.children).find((b) => b.dataset.value === id);
+        if (again) again.focus();
+      };
+      box.appendChild(btn);
+    }
+    $("previewScene").innerHTML = SCENA.miniatura(sceneId(), "p-");
+    const cards = $("previewCards");
+    cards.innerHTML = "";
+    for (const code of ["AS", "QD", "8C"]) cards.appendChild(cardEl(code));
+  }
+
   /** Per ogni tipo di premio: quello di sempre e quelli sbloccati, gia' scelti in evidenza. */
   function fillStyle() {
+    fillScenes();
     const C = camp();
     if (!C) return;
     const can = C.equippable(loadProgress());
@@ -2638,7 +2883,7 @@
         btn.setAttribute("aria-pressed", String(chosen));
         // Il campione disegnato nel pulsante: il panno o la carta di quello stile.
         if (value) btn.dataset.value = value;
-        if (kind === "felt" && value) btn.dataset.felt = value;
+        if (kind === "felt") btn.dataset.felt = value || "classico";
         btn.onclick = () => {
           const next = { ...loadLook() };
           if (value) next[kind] = value;
@@ -2680,10 +2925,15 @@
 
     // L'anteprima: il tuo tavolo, le tue carte e la targhetta che vedono gli altri.
     const preview = $("stylePreview");
-    if (look.felt) preview.dataset.felt = look.felt;
-    else delete preview.dataset.felt;
+    if (look.felt && $("screenGame").hidden) preview.dataset.felt = look.felt;
+    else delete preview.dataset.felt; // al tavolo resta quello su cui si gioca
     const name = $("playerName").value.trim() || app.name || t("camp.you");
-    $("previewAvatar").textContent = initialOf(name);
+    // Nella scena la tua faccia, quella che vedono gli altri: viene dal nome.
+    const face = document.documentElement.dataset.scena ? VOLTI.ospite(name) : "";
+    if (face) {
+      $("previewAvatar").innerHTML = VOLTI.svg(face, "calm");
+      for (const [prop, value] of Object.entries(VOLTI.colori(face))) $("previewAvatar").style.setProperty(prop, value);
+    } else $("previewAvatar").textContent = initialOf(name);
     $("previewName").textContent = name;
     $("previewTitle").textContent = lookName("title", look.title);
     // Si guarda un mazzo non ancora tuo: al posto della targhetta, come averlo.
@@ -4410,6 +4660,15 @@
     $("btnNewGame").onclick = () => send({ type: "new_game" });
 
     $("btnOffice").onclick = () => setOffice(!app.office);
+    // Sul telefono, al tavolo: il menu si chiude scegliendo, o toccando altrove.
+    $("btnMenu").onclick = () => toggleMenu();
+    $("btnMenuStyle").onclick = openStyle;
+    document.addEventListener("click", (e) => { if (!e.target.closest("#btnMenu")) toggleMenu(false); });
+    $("btnScores").onclick = () => toggleScores();
+    $("btnCloseScores").onclick = () => toggleScores(false);
+    $("scoresVeil").onclick = () => toggleScores(false);
+    $("btnRoundLast").onclick = () => $("btnLastTrick").onclick();
+    $("btnRoundChat").onclick = openChat;
     $("btnLang").onclick = () => I18N.toggle();
     // Cambiando lingua si rifa' tutto cio' che e' scritto dal client.
     I18N.onChange(() => {
@@ -4454,6 +4713,8 @@
 
     /** Esc e il tasto indietro: chiude quello che e' aperto sopra lo schermo. */
     function closeOverlays() {
+      toggleMenu(false);
+      toggleScores(false);
       $("rulesOverlay").hidden = true;
       closeLastTrick();
       closeGoals();

@@ -67,6 +67,8 @@ function elementIn(page, id) {
       style: { setProperty(name, value) { this[name] = String(value); } },
       children: [],
       appendChild(child) { store.children.push(child); return child; },
+      replaceChild(child, old) { store.children[store.children.indexOf(old)] = child; return old; },
+      removeChild(child) { store.children.splice(store.children.indexOf(child), 1); return child; },
     };
     page.set(id, { store, proxy: ghost(store) });
   }
@@ -92,6 +94,9 @@ define("document", {
     store.setAttribute = (name, value) => { store["attr:" + name] = String(value); };
     store.focus = () => { focused.push(store); };
     store.__store = store;
+    // Uguali se l'app ha assegnato le stesse cose (i gesti a parte), come farebbe il browser.
+    const assigned = (s) => JSON.stringify({ ...s, __store: null });
+    store.isEqualNode = (other) => assigned(store) === assigned(other.__store);
     created.push(store);
     return ghost(store);
   },
@@ -116,6 +121,9 @@ define("Peer", class {});
 define("requestAnimationFrame", (fn) => setTimeout(fn, 0));
 
 define("I18N", createRequire(import.meta.url)("../../web/i18n.js"));
+// I volti e la scena del tavolo, quelli veri (web/volti.js, web/scena.js).
+define("VOLTI", createRequire(import.meta.url)("../../web/volti.js"));
+define("SCENA", createRequire(import.meta.url)("../../web/scena.js"));
 
 // Suoni e vibrazione: quello vero (web/feel.js), con un registro di cosa l'app
 // chiede. Qui non c'e' WebAudio, quindi non suona niente: conta la richiesta.
@@ -456,7 +464,7 @@ check(await until(() => prop("screenGame", "hidden") === false), "la partita non
         "la nuvoletta di Anna non sta sopra il suo posto");
   const css = fs.readFileSync(path.join(root, "web", "style.css"), "utf8");
   check(/\.player-seat, \.bubble \{\s*left: clamp\(calc\(var\(--seat-max\) \/ 2 \+ 12px\), var\(--x\), calc\(100% - var\(--seat-max\) \/ 2 - 12px\)\);/.test(css)
-        && !/\.player-seat \{[^}]*max-width: (?!var\(--seat-max\))/.test(css),
+        && !/(?<!\[data-scena\] )\.player-seat \{[^}]*max-width: (?!var\(--seat-max\))/.test(css), // la scena ha le sue misure
         "lo stile non tiene piu' i posti dentro il panno");
   const openSeat = () => (seat && typeof seat.onclick === "function" ? seat.onclick() : null);
   openSeat();
@@ -861,6 +869,30 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   created.length = 0;
   click("btnStyle");
 
+  // L'ambiente del tavolo: due pulsanti, quello scelto si applica subito e resta su questo dispositivo.
+  const scenes = () => created.filter((s) => typeof s.className === "string" && s.className.split(" ")[0] === "scene-btn").slice(-2);
+  const scenesNow = () => scenes().map((s) => `${s.dataset.value}:${s.className.includes("active")}:${s["attr:aria-pressed"]}`).join();
+  check(rootStore.dataset.scena === "estate" && scenesNow() === "estate:true:true,circolo:false:false",
+        `ambiente di partenza: ${rootStore.dataset.scena} / ${scenesNow()}`);
+  check(String(scenes()[1].innerHTML).includes("Il circolo dal vivo"), `il pulsante non dice come si chiama l'ambiente: ${String(scenes()[1].innerHTML).slice(-60)}`);
+  focused.length = 0;
+  scenes()[1].onclick();
+  check(localStore.get("trans.scena") === "circolo" && rootStore.dataset.scena === "circolo" && scenesNow() === "estate:false:false,circolo:true:true",
+        `scegliendo il circolo: ${localStore.get("trans.scena")} / ${rootStore.dataset.scena} / ${scenesNow()}`);
+  check(focused.length === 1 && focused[0].dataset.value === "circolo", "dopo la scelta il fuoco non e' sull'ambiente toccato");
+  // In ufficio niente scena, e uscendo torna quella scelta.
+  click("btnOffice");
+  check(!("scena" in rootStore.dataset), "in modalita' ufficio resta l'ambiente disegnato");
+  click("btnStyle");
+  check(prop("sceneGroup", "hidden") === true, "in modalita' ufficio Personalizza fa scegliere un ambiente che non si vede");
+  click("btnOffice");
+  check(rootStore.dataset.scena === "circolo", `uscendo dall'ufficio: ${rootStore.dataset.scena}`);
+  // Una scelta che non esiste (un ambiente tolto, un valore scritto male) vale come quella di partenza.
+  localStore.set("trans.scena", "constructor");
+  click("btnStyle");
+  check(prop("sceneGroup", "hidden") === false && scenesNow() === "estate:true:true,circolo:false:false", `con un ambiente inventato: ${scenesNow()}`);
+  scenes()[1].onclick();
+
   // Scegliere un mazzo tuo mentre se ne guarda un altro: vale la scelta, l'anteprima si chiude.
   pick("Carte d'oro");
   check(pick("Tavolo blu notte") && pick("Carte a quattro colori") && pick("Giocatore di circolo"), "in Personalizza mancano i premi sbloccati");
@@ -912,8 +944,28 @@ check(prop("endOverlay", "hidden") === true, "il pannello della fine partita e' 
   campaignHandlers.onMessage({ type: "campaign_progress", mission: "mani-pulite", rounds: 0, goal: false, stars: [false, false] });
   check(String(prop("goalsNote", "textContent")).startsWith("Come stanno andando"), "il riquadro non torna allo stato iniziale");
   check(rootStore.dataset.felt === "notte", "nella missione il tavolo non ha il colore scelto");
+  check(prop("scenaBack", "innerHTML") === SCENA.dietro("circolo", 3) && prop("scenaTable", "innerHTML") === SCENA.tavolo("circolo"),
+        "nella missione il tavolo non e' disegnato con l'ambiente scelto");
+  check(prop("screenGame", "classes").has("con-3") && prop("scenaPeople", "children").length === 3 && prop("scenaSelf", "children").length === 1,
+        `intorno al tavolo: ${prop("scenaPeople", "children").length} avversari e ${prop("scenaSelf", "children").length} di noi`);
   check(prop("btnStyle", "hidden") === true, "durante la partita Personalizza occupa la barra in alto");
   const table = campaignLink.table;
+  // Un ridisegno senza novita' lascia dov'erano carte e targhette: rifarle e' quasi tutto il lavoro del telefono.
+  {
+    await sleep(1200); // le carte hanno finito di arrivare dal mazzo
+    const now = (id) => [...prop(id, "children")];
+    const redraw = async () => { table.broadcast(); await sleep(20); };
+    await redraw();
+    const before = { hand: now("hand"), scores: now("scoreTable"), log: now("log") };
+    await redraw();
+    for (const [id, was] of [["hand", before.hand], ["scoreTable", before.scores], ["log", before.log]]) {
+      check(was.length > 0 && now(id).length === was.length && now(id).every((el, i) => el === was[i]), `un ridisegno senza novita' rifa' #${id}`);
+    }
+    // Quello che cambia davvero (qui il nome delle carte per chi ascolta, in inglese) si rifa'.
+    I18N.setLang("en");
+    check(now("hand").every((el, i) => el !== before.hand[i] && / of /.test(el.__store["attr:aria-label"])), "cambiando lingua le carte in mano restano quelle di prima");
+    I18N.setLang("it");
+  }
   check(JSON.stringify(table.seats[0].look) === JSON.stringify({ title: "circolo", felt: "notte" }),
         `il tavolo non ha ricevuto i premi da mostrare: ${JSON.stringify(table.seats[0].look)}`);
   check(table.seats.slice(1).map((s) => s.name).join() === "Il Ragioniere,La Professoressa,Il Conte", "avversari della missione sbagliati");

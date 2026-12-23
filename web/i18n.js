@@ -126,6 +126,10 @@
     "camp.retry": [null, "Try again"],
     "camp.next": [null, "Next mission"],
     "camp.back": [null, "Back to the campaign"],
+    "scene.title": [null, "Setting"],
+    "scene.note": [null, "Only you see it: the others at the table keep their own."],
+    "scene.estate": ["Sera d'estate", "Summer evening"],
+    "scene.circolo": ["Il circolo dal vivo", "At the club"],
     "camp.style_hint": [null, "Everyone sees your title and your table at the tables you create; only you see your card style."],
     "camp.kind_title": [null, "Title"],
     "camp.kind_felt": [null, "Table"],
@@ -555,9 +559,11 @@
     "seat.score_one": ["{score} pt", "{score} pt"],
     "seat.left": ["uscito · gioca un bot · {score} pt", "left · a bot is playing · {score} pts"],
     "seat.left_one": ["uscito · gioca un bot · {score} pt", "left · a bot is playing · {score} pt"],
+    "seat.bot_in": ["gioca un bot", "a bot is playing"],
     "seat.cards": [" · {n} carte", " · {n} cards"],
     "bid.tricks": ["Prese fatte: {n}", "Tricks taken: {n}"],
     "center.cards": ["{n} carte", "{n} cards"],
+    "center.cards_one": ["{n} carta", "{n} card"],
     "center.round": ["Round {n} di {total}", "Round {n} of {total}"],
 
     /* stato della mano */
@@ -576,6 +582,10 @@
     "hand.plays": ["Gioca <b>{name}</b>.", "<b>{name}</b> to play."],
 
     /* barra laterale */
+    "sign.trump": ["Briscola", "Trump"],
+    "slot.lead": ["Esce", "Led"],
+    "slot.you_lead": ["Esci tu", "You lead"],
+    "side.open": [null, "Score and log"],
     "side.scores": [null, "Score"],
     "side.log": [null, "Log"],
     "chat.button": [null, "Chat"],
@@ -604,7 +614,7 @@
     "say.a_presto": ["Ciao, alla prossima!", "Bye, see you next time!"],
 
     /* dichiarazione */
-    "bid.title": ["Quante prese farai?", "How many tricks will you take?"],
+    "bid.title": ["Quante prese farai?", "How many tricks?"],
     "bid.title_blind": ["Al buio: quante prese?", "Blind: how many tricks?"],
     "bid.ctx": [
       "Round da {cards} carte. Dichiarate finora: {declared}.",

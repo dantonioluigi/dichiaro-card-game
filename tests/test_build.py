@@ -234,16 +234,16 @@ def test_partita_classica_e_campagna_pesano_uguale():
 
 
 def test_i_caratteri_viaggiano_con_sito_e_app():
-    # Bodoni Moda e Titillium Web stanno in web/fonts: niente Google Fonts, che
+    # Bodoni Moda, Titillium Web, Caprasimo e Outfit stanno in web/fonts: niente Google Fonts, che
     # vedrebbe l'indirizzo di chi gioca. La CSP li accetta solo dal sito stesso e
     # la licenza OFL chiede che il suo testo viaggi con i caratteri.
     css = (ROOT / "web" / "style.css").read_text(encoding="utf-8")
     fonts = re.findall(r'url\("(fonts/[a-z0-9-]+\.woff2)"\)', css)
-    assert len(fonts) == 4, fonts
+    assert len(fonts) == len(set(fonts)) == 6, fonts
     assert len(re.findall(r"url\(", css)) == len(fonts), "solo i caratteri, e solo da fonts/"
     page = (ROOT / "site" / "licenze.html").read_text(encoding="utf-8")
     for name in ("Bodoni Moda Project Authors", "Accademia di Belle Arti di Urbino",
-                 "SIL OPEN FONT LICENSE Version 1.1"):
+                 "Caprasimo Project Authors", "Outfit Project Authors", "SIL OPEN FONT LICENSE Version 1.1"):
         assert name in page, name
     for args in ((), ("--app",)):
         dist = build(*args)
@@ -301,6 +301,17 @@ def test_suoni_e_vibrazione_viaggiano_con_sito_e_app():
     version = package["dependencies"].get("@capacitor/haptics", "")
     assert re.fullmatch(r"\d+\.\d+\.\d+", version), "versione esatta, come gli altri plugin"
     assert lock["packages"]["node_modules/@capacitor/haptics"]["version"] == version
+
+
+def test_la_scena_del_tavolo_viaggia_con_sito_e_app():
+    # scena.js usa i volti di volti.js, e app.js trova tutti e due gia' pronti.
+    for args in ((), ("--app",)):
+        dist = build(*args)
+        index = (dist / "index.html").read_text(encoding="utf-8")
+        for name in ("volti", "scena"):
+            assert (dist / f"{name}.js").read_text(encoding="utf-8") == (ROOT / "web" / f"{name}.js").read_text(encoding="utf-8")
+            assert re.search(rf'<script src="{name}\.js\?v=[0-9a-f]+"></script>', index), name
+        assert index.index("volti.js?v=") < index.index("scena.js?v=") < index.index("app.js?v=")
 
 
 def test_il_sito_ha_la_D_nella_scheda_e_un_anteprima_della_misura_dichiarata():

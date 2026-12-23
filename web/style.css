@@ -26,6 +26,17 @@
   src: url("fonts/titillium-web-700.woff2") format("woff2");
   font-weight: 700; font-style: normal; font-display: swap;
 }
+/* I due caratteri dell'ambiente «Sera d'estate» (la scena, in fondo al file). */
+@font-face {
+  font-family: "Caprasimo";
+  src: url("fonts/caprasimo.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Outfit";
+  src: url("fonts/outfit.woff2") format("woff2");
+  font-weight: 400 800; font-style: normal; font-display: swap;
+}
 
 :root {
   /* la penombra intorno al tavolo */
@@ -592,6 +603,7 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
 .felt { --seat-max: clamp(132px, 17vw, 210px); }
 .player-seat, .bubble {
   left: clamp(calc(var(--seat-max) / 2 + 12px), var(--x), calc(100% - var(--seat-max) / 2 - 12px));
+  top: var(--y);
 }
 .player-seat {
   position: absolute; transform: translate(-50%, -50%);
@@ -1958,8 +1970,9 @@ input:focus { outline: 2px solid var(--gold-dim); outline-offset: 1px; border-co
   .topbar-info { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }
   .hand .card + .card { margin-left: calc(var(--cw) * -.2); }
   /* Mentre dichiari servono le dichiarazioni degli altri, sul panno: punti e diario tornano
-     subito dopo. Tutti insieme, su un telefono basso il panno restava alto 18 px. */
-  .game:has(#bidPanel:not([hidden])) .sidebar { display: none; }
+     subito dopo. Tutti insieme, su un telefono basso il panno restava alto 18 px. La mano
+     guidata no: li' sotto c'e' la guida, e senza «Avanti» ci si fermava. */
+  :root:not([data-scena]) .game:not(.tut):has(#bidPanel:not([hidden])) .sidebar { display: none; }
   /* Sei missioni e il premio in poco spazio: le due file si allontanano, se no i
      titoli di sopra finiscono sotto i medaglioni di sotto; e la prima e l'ultima
      si staccano dai bordi, se no i nomi lunghi escono dallo schermo. */
@@ -2934,4 +2947,716 @@ button.chip.goal.static::after { display: none; }
   .preview-note { flex-direction: column; gap: .3rem; padding: .25rem .5rem; text-align: center; font-size: var(--fs-label); }
   .preview-note .note-sep, .preview-note svg { display: none; }
   .preview-note .note-rest { display: block; }
+}
+
+
+/* ============================================================ la scena ==
+   Il tavolo come un posto vero: chi gioca sta seduto dietro, le carte in primo piano. Due ambienti,
+   da scegliere in Personalizza: data-scena="estate" (una terrazza sul mare) e "circolo" (la sala, il
+   panno sotto la lampada). In modalita' ufficio data-scena non c'e' e resta il tavolo di prima.
+
+   I disegni e le misure vengono da scena.js e volti.js. --u e' un'unita' del palco (915 x 412, un
+   telefono in orizzontale) e si misura sul riquadro del tavolo, quindi la scena e' la stessa a ogni
+   grandezza. Lo spazio in altezza che avanza (--E) va al cielo, al panno e alle carte in mano. */
+
+.volto, .su, .busto { overflow: visible; }
+.volto, .su { display: block; }
+.volto { width: 100%; }
+.volto .m { display: none; }
+[data-mood="calm"] .m.calm, [data-mood="happy"] .m.happy, [data-mood="sad"] .m.sad { display: block; }
+.volto .eyes { transform-box: fill-box; transform-origin: 50% 50%; }
+
+/* Fuori dalla scena i suoi pezzi non ci sono. */
+.scena-dietro, .scena-tavolo, .gente, .insegna, .posto-mio, .tondi, .velo, .menu-tondo, .menu-stanza, .menu-solo, .chiudi, .preview-scene,
+.player-seat .fan, .player-seat .tok, .player-seat .tocca, .card .ix, .card .pip, .card .busto { display: none; }
+.targa { display: contents; }
+.seat-title.via { display: none; }
+
+/* --- i colori --- */
+
+[data-scena="estate"], [data-scena="estate"] [data-felt="classico"] {
+  --display: "Caprasimo", Georgia, serif; --testo: "Outfit", "Segoe UI", system-ui, sans-serif;
+  --p1: #3f8ee6; --p2: #2468c4; --p3: #174a98; --p4: #0f3070; /* il piano del tavolo, dalla luce al bordo */
+  --mb: #12306e; --mz: #2f77cf; --mg: #ffc832; --filo: #cfe4ff; --buio: 10 31 82; --notte: 6 16 50;
+  --targa: #fffdf6; --targa-ink: #17356f; --conto: #17356f; --conto-ink: #fff; --bordo: #2f77cf;
+  --sole: #ffcf33; --sole-ink: #1d2f66; --sole-giu: #d28a12; --vivo: #ff5b47; --vivo-ink: #fff; --vivo-giu: #b32f24;
+  --numero: #ffd84a; --chiaro: #fff;
+  --foglio: linear-gradient(160deg, #ffffff, #f6f1e4); --nero: #17264f; --rosso: #e0402f; --filetto: rgba(20, 40, 90, .24);
+}
+[data-scena="circolo"], [data-scena="circolo"] [data-felt="classico"] {
+  --display: "Bodoni Moda", Georgia, serif; --testo: "Titillium Web", "Segoe UI", system-ui, sans-serif;
+  --p1: #58c088; --p2: #2f9f6b; --p3: #15704c; --p4: #0a4631;
+  --mb: #0a3a29; --mz: #15704c; --mg: #f0c768; --filo: #ffe9b0; --buio: 4 38 26; --notte: 20 6 4;
+  --targa: linear-gradient(#fff9ea, #ecdcb9); --targa-ink: #2a160c; --conto: #2a160c; --conto-ink: #ffe3a0; --bordo: #9c6b26;
+  --sole: linear-gradient(#5b2a20, #37140f); --sole-ink: #ffe3a0; --sole-giu: transparent; --vivo: linear-gradient(#ffe39a, #eab23f); --vivo-ink: #2a160c; --vivo-giu: #9c6b26;
+  --numero: #ffe3a0; --chiaro: #fff6df;
+  --foglio: linear-gradient(160deg, #fffdf6, #f4ead3); --nero: #1d1a22; --rosso: #c8332b; --filetto: rgba(60, 35, 15, .36);
+}
+/* I tavoli vinti nella campagna cambiano il piano in tutti e due gli ambienti. */
+[data-scena="estate"][data-felt="notte"], [data-scena="estate"] [data-felt="notte"] { --p1: #5a64c8; --p2: #353c98; --p3: #21276d; --p4: #131644; --mb: #15184a; --mz: #4b56b8; --buio: 13 15 52; }
+[data-scena="estate"][data-felt="bordeaux"], [data-scena="estate"] [data-felt="bordeaux"] { --p1: #d6556c; --p2: #a82f49; --p3: #7a1c33; --p4: #4c0f20; --mb: #561225; --mz: #c4405a; --filo: #ffd6dc; --buio: 52 8 22; }
+[data-scena="estate"][data-felt="oro"], [data-scena="estate"] [data-felt="oro"] { --p1: #6f603a; --p2: #4a3f26; --p3: #2c2517; --p4: #171209; --mb: #1f1a0e; --mz: #3a3120; --mg: #f0c04a; --filo: #ffe2a0; --buio: 18 14 6; }
+[data-scena="circolo"][data-felt="notte"], [data-scena="circolo"] [data-felt="notte"] { --p1: #5b8bd0; --p2: #34609f; --p3: #1c3a6b; --p4: #0c1f42; --mb: #0b1a38; --mz: #1c3a6b; --buio: 7 18 42; }
+[data-scena="circolo"][data-felt="bordeaux"], [data-scena="circolo"] [data-felt="bordeaux"] { --p1: #cc5a6e; --p2: #a03448; --p3: #6e1d2f; --p4: #3d0d1a; --mb: #350b16; --mz: #6e1d2f; --buio: 44 8 18; }
+[data-scena="circolo"][data-felt="oro"], [data-scena="circolo"] [data-felt="oro"] { --p1: #6a5b3a; --p2: #463b27; --p3: #282115; --p4: #14100a; --mb: #110d07; --mz: #282115; --buio: 16 12 6; }
+
+/* --- le misure --- */
+
+/* Dichiarate come lunghezze il browser le calcola una volta: senza, ogni elemento della scena rifa' tutta la
+   catena delle formule, e a ogni carta giocata un telefono lento lavora il doppio. */
+@property --u { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --W { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --H { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --E { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --cx { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --T { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --S { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --ty { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --hcw { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --passo { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --mano { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --mio { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --bp { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --giu { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --piu { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --f1 { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --f2 { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --f3 { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --nt { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --nr { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --nb { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --nl { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
+[data-scena] .game:not(.tut) { grid-template-rows: minmax(0, 1fr); }
+/* --n*: quanto lo schermo e' coperto ai bordi; conta solo quando la scena arriva fino ai bordi. */
+[data-scena] .table-area {
+  --nt: 0px; --nr: 0px; --nb: 0px; --nl: 0px;
+  position: relative; display: block; padding: 0; container: tavolo / size;
+  overflow: clip; /* non hidden: le carte in mano escono dal fondo, e il fuoco da tastiera farebbe scorrere tutto il tavolo */
+}
+[data-scena] .table-area > * {
+  --W: calc(100cqw - var(--nl) - var(--nr));
+  --H: calc(100cqh - var(--nt) - var(--nb));
+  --u: min(calc(var(--W) / 915), calc(var(--H) / 412));
+  --E: calc(var(--H) - 412 * var(--u));
+  --cx: calc(var(--nl) + var(--W) / 2);
+  --T: calc(var(--nt) + .36 * var(--E));                           /* l'inizio del palco */
+  --S: var(--T);                                                    /* l'insegna */
+  --ty: calc(var(--T) + 213 * var(--u) + .2 * var(--E));            /* la riga delle carte giocate */
+  --hcw: calc(92 * var(--u) + min(.08 * var(--E), 24 * var(--u)));  /* le carte in mano */
+  --passo: min(calc(.87 * var(--hcw)), calc((480 * var(--u) - var(--hcw)) / max(1, calc(var(--n, 7) - 1))));
+  --mano: calc(1.46 * var(--hcw) - 5 * var(--u) + var(--nb));       /* quanto sale la mano */
+  --mio: var(--nb);                                                 /* da dove parte il tuo busto */
+  --f1: max(11px, calc(11.5 * var(--u))); --f2: max(11px, calc(13 * var(--u))); --f3: max(12px, calc(14.5 * var(--u)));
+  font-family: var(--testo);
+}
+/* In verticale il palco e' stretto: le persone piu' vicine, tu sopra le tue carte. */
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .table-area > * {
+    --u: min(calc(var(--W) / 520), calc(var(--H) / 752));
+    --E: calc(var(--H) - 752 * var(--u));
+    --T: calc(var(--nt) + 104 * var(--u) + .24 * var(--E));
+    --S: calc(var(--nt) + 4 * var(--u) + .07 * var(--E));
+    --ty: calc(var(--T) + 250 * var(--u) + .34 * var(--E));
+    --hcw: calc(100 * var(--u));
+    --passo: min(calc(.87 * var(--hcw)), calc(384 * var(--u) / max(1, calc(var(--n, 7) - 1))));
+    --mio: calc(var(--mano) - 8 * var(--u));
+    --bp: max(calc(var(--ty) - 92 * var(--u)), calc(var(--T) + 190 * var(--u))); /* il pannello della dichiarazione: sotto le targhette */
+  }
+  /* In cinque o sei le targhette stanno su due file: carte e pannello cominciano piu' giu'. */
+  [data-scena] :is(.con-5, .con-6) .table-area > * {
+    /* I caratteri hanno una misura minima: sui telefoni stretti la seconda fila scende un po' di piu'. */
+    --giu: max(0px, calc(46px - 50 * var(--u))); --piu: max(0px, calc(60px - 60 * var(--u)));
+    --ty: max(calc(var(--T) + 250 * var(--u) + .34 * var(--E)), calc(var(--T) + 298 * var(--u) + var(--piu)));
+    --bp: max(calc(var(--ty) - 92 * var(--u)), calc(var(--T) + 247 * var(--u) + var(--piu)));
+  }
+}
+
+[data-scena] .felt-wrap { position: absolute; inset: 0; display: block; }
+[data-scena] .felt { position: absolute; inset: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+[data-scena] .felt::before { display: none; }
+[data-scena] :is(.scena-dietro, .scena-tavolo, .gente, .insegna, .seats-ring, .bubbles, .trick) { display: block; position: absolute; inset: 0; }
+[data-scena] :is(.scena-dietro, .scena-tavolo, .gente, .insegna) { pointer-events: none; }
+/* Sfondo e tavolo su un livello loro: ridisegnare una carta non li fa ridisegnare. */
+[data-scena] :is(.scena-dietro, .scena-tavolo) { overflow: hidden; will-change: transform; }
+
+[data-scena] :is(.quadro, .luci) {
+  position: absolute; left: calc(var(--cx) - 457.5 * var(--u)); top: var(--T);
+  width: calc(915 * var(--u)); height: calc(412 * var(--u)); overflow: visible;
+}
+[data-scena] .luci { top: 0; }
+[data-scena] .ombra { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--mano) - 10 * var(--u)); background: linear-gradient(rgb(var(--buio) / 0), rgb(var(--buio) / .76)); }
+
+/* La terrazza: il cielo finisce all'orizzonte, che e' sempre alla stessa altezza dalle persone. */
+.cielo { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--T) + 118 * var(--u));
+  background: linear-gradient(to top, #ffc067, #f0707a calc(40 * var(--u)), #8a4aa3 calc(78 * var(--u)), #3a3490 calc(118 * var(--u)), #221f63 calc(330 * var(--u))); }
+.mare { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--T) + 116 * var(--u)); background: linear-gradient(#ff9d6b, #c0639a calc(38 * var(--u)), #4a4aa6 calc(134 * var(--u))); }
+.ramo { position: absolute; top: 0; width: calc(170 * var(--u)); height: calc(70 * var(--u)); overflow: visible; }
+.ramo.sx { left: 0; }
+.ramo.dx { right: 0; }
+
+/* La sala: la parete a righe, la lampada appesa sopra il tavolo (due, se di fronte c'e' qualcuno). */
+.muro { position: absolute; inset: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, .09) 0 calc(14 * var(--u)), transparent calc(14 * var(--u)) calc(40 * var(--u))),
+    radial-gradient(circle calc(560 * var(--u)) at 50% calc(var(--T) + 60 * var(--u)), #b04a35, #7c2b26 45%, #35100f); }
+[data-scena] .lampada { --lx: 0; position: absolute; top: var(--S); left: calc(var(--cx) + (var(--lx) - 200) * var(--u)); width: calc(400 * var(--u)); height: calc(300 * var(--u)); overflow: visible; transform-origin: 50% 0; }
+.lampada:is(.sinistra, .destra) { display: none; }
+@container tavolo (min-aspect-ratio: 17/20) {
+  :is(.con-1, .con-3, .con-5) .lampada.sola { display: none; }
+  :is(.con-1, .con-3, .con-5) .lampada:is(.sinistra, .destra) { display: block; }
+  .lampada.sinistra { --lx: -167; }
+  .lampada.destra { --lx: 167; }
+  .con-5 .lampada.sinistra { --lx: -111; }
+  .con-5 .lampada.destra { --lx: 111; }
+  :is(.con-5, .con-6) .lampada { transform: scale(.66); }
+}
+
+/* --- le persone --- */
+
+[data-scena] .persona {
+  position: absolute; left: calc(var(--cx) + var(--x) * var(--u)); top: calc(var(--T) + var(--y) * var(--u));
+  width: calc(var(--w) * var(--u)); transform: translate(-50%, -100%); will-change: transform;
+}
+[data-scena] .mia .persona { left: calc(var(--nl) + 4 * var(--u)); top: auto; bottom: calc(var(--mio) - 8 * var(--u)); width: calc(118 * var(--u)); transform: none; }
+.alone {
+  position: absolute; inset: -14% -22% 4%; border-radius: 50%; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(closest-side, rgba(255, 240, 180, .85), rgba(255, 224, 150, .3) 60%, rgba(255, 224, 150, 0));
+}
+.persona.turno .alone { opacity: 1; }
+.persona .volto { position: relative; }
+.persona.assente { filter: grayscale(.8) opacity(.6); }
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .gente:not(.mia) .persona { left: calc(var(--cx) + var(--xx) * var(--u)); top: calc(var(--T) + var(--yy) * var(--u)); width: calc(var(--ww) * var(--u)); }
+  [data-scena] .mia .persona { width: calc(100 * var(--u)); }
+}
+
+/* --- le targhette --- */
+
+[data-scena] .player-seat {
+  --px: var(--sx); --pt: var(--st); --pl: var(--sl);
+  left: calc(var(--cx) + var(--px) * var(--u)); top: calc(var(--T) + var(--pt) * var(--u)); width: min(calc(var(--pl) * var(--u)), max(calc(176 * var(--u)), 168px)); max-width: none; transform: translateX(-50%);
+  display: grid; grid-template-columns: 100%; justify-items: center; gap: calc(5 * var(--u)); padding: 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--f2); color: var(--targa-ink);
+}
+/* I due posti in fondo: la targhetta lunga cresce verso il centro, mai fuori dallo schermo. */
+[data-scena] .player-seat:is(.primo, .ultimo) { width: calc((909 - 2 * max(var(--px), -1 * var(--px))) * var(--u)); justify-items: safe center; }
+[data-scena] .player-seat.ultimo { direction: rtl; }
+[data-scena] .player-seat > * { direction: ltr; }
+[data-scena] .player-seat .avatar { display: none; }
+[data-scena] .targa {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: calc(7 * var(--u));
+  min-height: calc(26 * var(--u)); min-width: calc(104 * var(--u)); width: max-content; max-width: max(100%, min(calc(214 * var(--u)), 100% + 48 * var(--u)));
+  padding: 0 calc(4 * var(--u)) 0 calc(11 * var(--u)); background: var(--targa); font-weight: 700; line-height: 1.1;
+}
+[data-scena] .seat-body { line-height: 1.1; max-width: 100%; }
+[data-scena] .player-seat .nm { font-weight: 700; white-space: normal; text-wrap: balance; } /* un nome lungo va a capo, non si tronca */
+[data-scena] .player-seat .meta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Con una riga in piu' (il titolo, o "gioca un bot") la targhetta cresce anche verso l'alto. */
+[data-scena] .targa:has(.seat-title) { margin-top: calc(-5 * var(--u)); padding-top: calc(3 * var(--u)); padding-bottom: calc(4 * var(--u)); }
+[data-scena] .player-seat .seat-title { margin: 0; font-size: max(10px, calc(10.5 * var(--u))); font-weight: 600; color: inherit; opacity: .78; letter-spacing: 0; }
+[data-scena] .player-seat:is(.look-maestro, .look-leggenda) .nm { color: inherit; }
+[data-scena] .player-seat .dot.dealer { color: inherit; opacity: .7; font-size: .8em; }
+/* Il mazziere e' un bollino sull'angolo: dentro la targhetta ruberebbe posto al nome. */
+[data-scena] .player-seat:not(.basso) .dot.dealer {
+  --d: max(14px, calc(17 * var(--u)));
+  position: absolute; left: calc(3 * var(--u)); top: calc(3px - var(--d)); display: grid; place-items: center; width: var(--d); height: var(--d); border-radius: 50%;
+  background: var(--sole); color: var(--sole-ink); opacity: 1; font-size: max(8px, calc(9 * var(--u))); line-height: 1; box-shadow: 0 0 0 1.5px var(--anello), 0 2px 4px rgb(var(--notte) / .45);
+}
+[data-scena="estate"] { --anello: #fffdf6; }
+[data-scena="circolo"] { --anello: #e0ad55; }
+[data-scena] .player-seat .bid-badge {
+  align-self: center; margin: 0; padding: calc(3 * var(--u)) calc(8 * var(--u)); border: 0; box-shadow: none;
+  background: var(--conto); color: var(--conto-ink); font-family: var(--display); font-size: calc(1.15 * var(--f2)); line-height: 1;
+}
+[data-scena] .player-seat .bid-badge.done { background: #17865c; color: #fff; }
+[data-scena] .player-seat .bid-badge.over { background: #c23a2c; color: #fff; }
+[data-scena] .player-seat .bid-badge.covered { border: 0; }
+[data-scena="estate"] .targa { border-radius: calc(13 * var(--u)); box-shadow: 0 0 0 2px var(--bordo), 0 0 0 4px #fffdf6, 0 6px 10px rgb(var(--notte) / .4); }
+[data-scena="estate"] .player-seat .bid-badge { border-radius: calc(10 * var(--u)); font-weight: 400; }
+[data-scena="circolo"] .targa { border-radius: calc(5 * var(--u)); padding-right: calc(3 * var(--u)); box-shadow: 0 1px 0 #fff inset, 0 0 0 1.5px var(--bordo), 0 3px 6px rgba(0, 0, 0, .45); }
+[data-scena="circolo"] .player-seat .bid-badge { border-radius: calc(4 * var(--u)); font-weight: 800; font-variation-settings: "opsz" 11; padding: calc(2 * var(--u)) calc(7 * var(--u)) calc(3 * var(--u)); }
+[data-scena] .player-seat.turn .targa { box-shadow: 0 0 0 3px var(--accesa), 0 0 calc(16 * var(--u)) calc(4 * var(--u)) rgb(255 220 120 / .75), 0 6px 10px rgb(var(--notte) / .4); }
+[data-scena="estate"] { --accesa: #ff5b47; }
+[data-scena="circolo"] { --accesa: #ffd772; }
+[data-scena] .player-seat.turn.self::after { display: none; }
+[data-scena] .player-seat.replaced { opacity: 1; }
+[data-scena] .player-seat.replaced .seat-title { display: none; }
+[data-scena] .player-seat.replaced .seat-title.via { display: block; opacity: 1; font-style: italic; }
+[data-scena] .player-seat.tappable:focus-visible { outline: none; }
+[data-scena] .player-seat.tappable:focus-visible .targa { outline: 3px solid var(--sole-ink); outline-offset: 3px; }
+
+[data-scena] .player-seat .fan { display: block; position: absolute; left: 50%; bottom: calc(100% - 6 * var(--u)); width: calc(80 * var(--u)); height: calc(36 * var(--u)); transform: translateX(-50%); overflow: visible; }
+.fan .dorso { stroke: #fff; stroke-width: 1.5; fill: #ffc832; }
+.fan .righe { fill: none; stroke: #f09a1c; stroke-width: 2.4; }
+[data-scena="circolo"] .fan .dorso { stroke: #fff5de; fill: #a32a2a; }
+[data-scena="circolo"] .fan .righe { stroke: #7d1c1e; }
+
+[data-scena] .tok { display: flex; gap: calc(4 * var(--u)); min-height: calc(12 * var(--u)); }
+.tok i { --g: calc(12 * var(--u)); width: var(--g); height: var(--g); border-radius: 50%; background: rgb(var(--buio) / .55); box-shadow: 0 0 0 max(1.4px, calc(1.8 * var(--u))) var(--chiaro) inset; }
+.tok i.on { background: radial-gradient(circle at 35% 30%, #fff6c4, #ffd23f 50%, #f0a81c); box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.tok i.over { background: radial-gradient(circle at 35% 30%, #ffc3b8, #e8503c 50%, #a8281b); box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.tok i.nuovo { animation: gettone .5s cubic-bezier(.2, 1.8, .4, 1) both; }
+@keyframes gettone { from { transform: scale(.2); opacity: 0; } 40% { opacity: 1; } }
+
+/* Su due righe dove i vicini sono stretti: sotto il nome, il conto. */
+@container tavolo (min-aspect-ratio: 17/20) {
+  [data-scena] .player-seat.due .seat-body { text-align: center; }
+  [data-scena] .player-seat.due .targa { flex-direction: column; justify-content: center; gap: calc(2 * var(--u)); padding: calc(4 * var(--u)) calc(8 * var(--u)); min-width: calc(84 * var(--u)); max-width: 100%; }
+  [data-scena] .player-seat.due:is(.primo, .ultimo) .targa { max-width: calc(100% + 14 * var(--u)); }
+  .con-5 .player-seat.due:is(.primo, .ultimo) .targa { max-width: calc(100% + 34 * var(--u)); }
+  [data-scena] .player-seat.due .seat-title { white-space: normal; text-wrap: balance; line-height: 1.05; }
+  .con-6 .player-seat:not(.primo, .ultimo) .seat-title:not(.via) { display: none; } /* sotto ci arrivano la domanda e le carte della presa */
+}
+/* Sui telefoni piccoli, se il nome va a capo il titolo gli lascia il posto (si vede toccando la persona). */
+@container tavolo (min-aspect-ratio: 17/20) and (max-width: 760px) {
+  .player-seat.lunga .seat-title:not(.via) { display: none; }
+}
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .player-seat { --px: var(--sxx); --pt: var(--stt); --pl: var(--sll); }
+  [data-scena] .player-seat:is(.primo, .ultimo) { width: min(calc(var(--pl) * var(--u)), max(calc(176 * var(--u)), 168px)); justify-items: center; }
+  [data-scena] .player-seat.due-v .seat-body { text-align: center; }
+  [data-scena] .player-seat.due-v .seat-title { white-space: normal; text-wrap: balance; line-height: 1.05; }
+  [data-scena] .player-seat.due-v .targa { flex-direction: column; justify-content: center; gap: calc(2 * var(--u)); padding: calc(4 * var(--u)) calc(8 * var(--u)); min-width: calc(76 * var(--u)); max-width: 100%; }
+  /* In cinque o sei le targhette stanno su due file (scena.js): i nomi stanno interi, e la prima e
+     l'ultima non escono dallo schermo. */
+  :is(.con-5, .con-6) .player-seat:not(.basso) { width: calc(154 * var(--u)); }
+  .player-seat.sotto { margin-top: var(--giu); }
+  :is(.con-5, .con-6) .seat-title:not(.via) { display: none; }
+  :is(.con-5, .con-6) .player-seat:is(.primo, .ultimo) { width: auto; max-width: calc(134 * var(--u)); transform: none; }
+  :is(.con-5, .con-6) .player-seat.primo { left: calc(var(--nl) + 4px); }
+  :is(.con-5, .con-6) .player-seat.ultimo { left: auto; right: calc(var(--nr) + 4px); }
+}
+
+/* Tu: il nome, il conto grande, i gettoni; sopra, «Tocca a te». */
+[data-scena] .player-seat.basso {
+  left: calc(var(--nl) + 114 * var(--u)); top: auto; bottom: calc(var(--mio) + 14 * var(--u)); width: auto; transform: none;
+  justify-items: start; grid-template-columns: auto; gap: calc(4 * var(--u)); color: var(--chiaro);
+}
+[data-scena] .basso .targa { flex-direction: column; align-items: flex-start; gap: calc(1 * var(--u)); min-width: 0; max-width: calc(108 * var(--u)); min-height: 0; padding: 0; background: none; box-shadow: none; }
+[data-scena] .basso .targa .nm { font-size: var(--f3); }
+[data-scena] .player-seat.basso .bid-badge { align-self: flex-start; padding: 0; background: none; color: var(--numero); font-size: calc(33 * var(--u)); }
+[data-scena] .player-seat.basso .bid-badge.done { color: #8ff0bd; }
+[data-scena] .player-seat.basso .bid-badge.over { color: #ff9c8c; }
+[data-scena] .player-seat.basso.turn .targa { box-shadow: none; }
+[data-scena] .basso .tocca {
+  display: none; padding: calc(5 * var(--u)) calc(11 * var(--u)) calc(6 * var(--u)); margin-bottom: calc(2 * var(--u)); border-radius: 999px; white-space: nowrap;
+  background: var(--vivo); color: var(--vivo-ink); font-size: max(11px, calc(14.5 * var(--u))); font-weight: 700; line-height: 1; box-shadow: 0 calc(2.5 * var(--u)) 0 var(--vivo-giu), 0 5px 10px rgb(var(--notte) / .4);
+}
+[data-scena] .basso.turn .tocca { display: block; animation: respira .8s ease-in-out infinite alternate; }
+@keyframes respira { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+/* --- l'insegna --- */
+
+[data-scena] .insegna { --lx: 0; color: #fff; font-weight: 700; font-size: var(--f3); line-height: 1.15; text-align: center; white-space: nowrap; }
+.insegna > * { position: absolute; left: var(--cx); transform: translateX(-50%); }
+/* Fra due persone: la briscola appoggiata sul bordo del tavolo, il round sopra. */
+.ins-round { bottom: calc(100% - var(--T) - 70 * var(--u) + var(--f2)); display: grid; justify-items: center; }
+.ins-carte { color: #ffe38a; }
+.ins-briscola { bottom: calc(100% - var(--T) - 107 * var(--u)); display: grid; justify-items: center; gap: calc(1 * var(--u)); font-size: var(--f2); line-height: 1; }
+.ins-briscola .su { width: calc(34 * var(--u)); height: calc(34 * var(--u)); color: var(--nero); stroke: #fff; stroke-width: 9px; paint-order: stroke; }
+.ins-briscola .su:is(.seme-H, .seme-D) { color: var(--rosso); }
+.ins-nota { top: calc(var(--T) + 119 * var(--u)); padding: calc(3 * var(--u)) calc(10 * var(--u)) calc(4 * var(--u)); border-radius: calc(6 * var(--u)); background: var(--vivo); color: var(--vivo-ink); font-size: var(--f1); line-height: 1.1; box-shadow: 0 3px 8px rgb(var(--notte) / .4); }
+/* Senza briscola, o con una briscola diversa dal solito: il nome si accende. */
+.ins-briscola.strana > span:last-child { padding: calc(3 * var(--u)) calc(10 * var(--u)) calc(4 * var(--u)); border-radius: calc(6 * var(--u)); background: var(--vivo); color: var(--vivo-ink); text-shadow: none; box-shadow: 0 3px 8px rgb(var(--notte) / .4); }
+.ins-briscola.strana > span:only-child { margin-bottom: calc(12 * var(--u)); font-size: var(--f3); }
+[data-scena="estate"] .insegna { text-shadow: 0 1px 4px rgb(60 20 90 / .55); }
+[data-scena="estate"] .ins-briscola { color: #7a2036; text-shadow: none; }
+[data-scena="circolo"] .ins-round { top: calc(var(--S) + 9 * var(--u)); bottom: auto; display: flex; gap: calc(10 * var(--u)); font-size: var(--f2); color: #fff; text-shadow: 0 1px 2px rgb(var(--buio) / .8); }
+[data-scena="circolo"] .ins-carte { color: #ffe3a0; }
+[data-scena="circolo"] .ins-briscola { top: calc(var(--S) + 52 * var(--u)); bottom: auto; color: #4a130e; }
+[data-scena="circolo"] .ins-briscola .su { stroke: #fff4cf; stroke-width: 7px; }
+.ins-nota { text-shadow: none; }
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena="estate"] .ins-round { top: calc(var(--S) + 24 * var(--u)); bottom: auto; }
+  [data-scena="estate"] .ins-briscola { top: calc(var(--S) + 28 * var(--u) + 2.3 * var(--f3)); bottom: auto; color: #fff; }
+  .ins-nota { top: calc(var(--ty) + 82 * var(--u)); } /* sul panno, sotto la presa: in alto ci sono le teste */
+  :is(.con-5, .con-6) .ins-nota { top: calc(var(--ty) + 64 * var(--u)); }
+  [data-scena] .game:has(#bidPanel:not([hidden])) .ins-nota { display: none; } /* la regola sta sotto i numeri */
+}
+@container tavolo (min-aspect-ratio: 17/20) {
+  /* Con qualcuno proprio di fronte: il round nel varco di sinistra, la briscola in quello di destra. */
+  :is(.con-1, .con-3) .insegna { --lx: 167; }
+  .con-5 .insegna { --lx: 111; }
+  :is(.con-1, .con-3, .con-5) :is(.ins-round, .ins-nota) { left: calc(var(--cx) - var(--lx) * var(--u)); }
+  :is(.con-1, .con-3, .con-5) .ins-briscola { left: calc(var(--cx) + var(--lx) * var(--u)); }
+  :is(.con-1, .con-3, .con-5) .ins-nota { top: calc(var(--S) + 66 * var(--u)); white-space: normal; text-wrap: balance; width: max-content; max-width: calc(158 * var(--u)); } /* al massimo due righe */
+  [data-scena="circolo"] .con-5 .ins-nota { top: calc(var(--S) + 34 * var(--u) + 2.2 * var(--f3)); padding-block: calc(1.5 * var(--u)); line-height: 1.05; } /* fra "7 carte" e la targhetta di mezzo */
+  /* In sette fra le due targhette di mezzo non c'e' posto: va nell'angolo libero, in alto a destra. */
+  .con-6 .ins-nota { left: auto; right: calc(var(--nr) + 8px); top: calc(var(--nt) + 8px); transform: none; white-space: normal; text-wrap: balance; max-width: calc(142 * var(--u)); }
+  /* Il nome acceso e' piu' alto: il seme gli lascia posto, se no tocca "3 carte". */
+  [data-scena="estate"] :is(.con-2, .con-4, .con-6) .ins-briscola.strana .su { width: calc(27 * var(--u)); height: calc(27 * var(--u)); }
+  [data-scena="estate"] :is(.con-1, .con-3, .con-5) .ins-round { top: calc(var(--T) + 24 * var(--u)); bottom: auto; }
+  [data-scena="estate"] :is(.con-1, .con-3, .con-5) .ins-briscola { color: #fff; text-shadow: 0 1px 4px rgb(60 20 90 / .55); top: calc(var(--T) + 34 * var(--u)); bottom: auto; }
+  /* Sulla lampada piccola il testo non ci sta: va sotto, nella luce. */
+  [data-scena="circolo"] :is(.con-5, .con-6) .ins-round { top: calc(var(--S) + 36 * var(--u)); display: grid; gap: 0; color: #4a130e; text-shadow: none; }
+  [data-scena="circolo"] :is(.con-5, .con-6) .ins-carte { color: #7c2b26; }
+  [data-scena="circolo"] .con-6 .ins-round { top: calc(var(--S) + 33 * var(--u)); font-size: var(--f1); line-height: 1.1; }
+  [data-scena="circolo"] .con-6 .ins-briscola { top: calc(var(--S) + 69 * var(--u)); font-size: var(--f1); }
+  [data-scena="circolo"] .con-6 .ins-briscola .su { width: calc(25 * var(--u)); height: calc(25 * var(--u)); }
+}
+
+/* --- la presa --- */
+
+[data-scena] .trick .card, .posto-mio { --cw: calc(92 * var(--k) * var(--u)); left: calc(var(--cx) + var(--sx) * var(--u)); top: calc(var(--ty) + var(--sy) * var(--u)); }
+[data-scena] .trick .card {
+  --da-x: var(--fx); --da-y: var(--fy); --va-x: var(--wx); --va-y: var(--wy);
+  transform: translate(-50%, -50%) rotate(var(--sr)); animation: gioca .34s cubic-bezier(.3, .9, .35, 1) backwards; will-change: transform;
+}
+[data-scena] .trick .card.still { animation: none; }
+[data-scena] .trick .card.winning { z-index: 1; scale: 1.14; box-shadow: 0 0 0 max(3px, calc(5 * var(--u))) #ffd23f, 0 12px 26px rgb(var(--notte) / .5); }
+.con-6 .trick .card.winning { scale: 1.06; } /* in sette, piu' grande coprirebbe le targhette */
+[data-scena] .trick .card.collect { animation: raccolta .42s cubic-bezier(.5, 0, .75, .3) var(--t0, 0ms) forwards; }
+@keyframes gioca { from { translate: calc(var(--da-x) * var(--u)) calc(var(--da-y) * var(--u)); scale: .4; opacity: 0; } 35% { opacity: 1; } }
+@keyframes raccolta { 40% { opacity: 1; } to { translate: calc(var(--va-x) * var(--u)) calc(var(--va-y) * var(--u)); scale: .28; opacity: 0; } }
+[data-scena] .posto-mio {
+  position: absolute; width: var(--cw); height: calc(var(--cw) * 1.46); transform: translate(-50%, -50%);
+  display: grid; align-content: center; justify-items: center; gap: calc(4 * var(--u)); border-radius: calc(8 * var(--u));
+  border: 2px dashed color-mix(in srgb, var(--chiaro) 65%, transparent); background: rgb(var(--buio) / .22); color: var(--chiaro); font-size: var(--f1); font-weight: 700; line-height: 1.1; text-align: center;
+}
+.posto-mio span { width: min-content; } /* "You lead" su due righe, lontano dal bordo */
+.posto-mio .su { width: calc(30 * var(--u)); height: calc(30 * var(--u)); color: var(--nero); stroke: #fff; stroke-width: 9px; paint-order: stroke; }
+.posto-mio .su:is(.seme-H, .seme-D) { color: var(--rosso); }
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .trick .card { --da-x: var(--gx); --da-y: var(--gy); --va-x: var(--vx); --va-y: var(--vy); }
+  :is(.con-5, .con-6) .trick .card, :is(.con-5, .con-6) .posto-mio { --stretta: .84; left: calc(var(--cx) + var(--sx) * var(--stretta) * var(--u)); --cw: calc(84 * var(--k) * var(--u)); }
+}
+
+/* I round speciali e il modificatore, scritti sul panno finche' si dichiara. */
+[data-scena] .table-center {
+  left: var(--cx); top: calc(var(--ty) - 16 * var(--u)); color: var(--numero); font-family: var(--display); font-weight: 400; font-size: calc(40 * var(--u)); line-height: 1;
+  letter-spacing: 0; text-transform: none; text-shadow: 0 calc(3 * var(--u)) 0 rgb(var(--notte) / .5), 0 8px 20px rgb(var(--notte) / .5);
+}
+/* Quante carte sono sta gia' in alto; e quando tocca a te al centro c'e' la domanda. */
+[data-scena] :is(.table-center.muto, .table-center .sub, .game:has(#bidPanel:not([hidden])) .table-center) { display: none; }
+[data-scena] .game:has(#bidPanel[hidden]) .felt:has(.table-center:not(.muto)) .ins-nota { visibility: hidden; } /* c'e' gia', in grande, sotto */
+[data-scena] .table-center .mod-line { max-width: none; margin: 0; font-family: var(--display); font-size: calc(26 * var(--u)); letter-spacing: 0; color: inherit; white-space: nowrap; }
+[data-scena] .table-center .mod-rule { display: block; max-width: calc(300 * var(--u)); margin-top: calc(6 * var(--u)); font-family: var(--testo); font-size: var(--f3); font-weight: 600; letter-spacing: 0; line-height: 1.25; color: var(--chiaro); text-shadow: 0 1px 4px rgb(var(--notte) / .8); text-wrap: balance; }
+
+/* --- la mano --- */
+
+[data-scena] .hand-area { position: absolute; inset: 0; pointer-events: none; }
+[data-scena] .hand {
+  --cw: var(--hcw);
+  position: absolute; left: 0; right: 0; bottom: calc(var(--nb) - 5 * var(--u)); padding: 0 var(--nr) 0 calc(var(--nl) + 16 * var(--u));
+}
+[data-scena] .hand .card { --fan-k: .9; --arc-k: 1.3; pointer-events: auto; transform-origin: 50% 60%; }
+[data-scena] .hand .card + .card { margin-left: calc(var(--passo) - var(--hcw)); }
+/* L'anello serve quando qualche carta non si puo' giocare: se vanno bene tutte non dice niente. */
+[data-scena] .hand .card.playable { box-shadow: 0 0 0 1px var(--filetto), 0 7px 16px rgb(var(--notte) / .5); }
+[data-scena] .hand:has(.blocked) .card.playable { --su: calc(-9 * var(--u)); box-shadow: 0 0 0 2.5px var(--gioca), 0 10px 22px rgb(var(--notte) / .5); }
+[data-scena="estate"] { --gioca: #ffcf33; }
+[data-scena="circolo"] { --gioca: #ffd772; }
+[data-scena] .hand .card { transform: translateY(calc(var(--arc, 0) * var(--arc-k) * var(--cw) + var(--su, 0px))) rotate(calc(var(--fan, 0deg) * var(--fan-k))); }
+[data-scena] .hand:is(.hand, :has(.blocked)) .card:is(.playable:hover, .playable:focus-visible, .picked) { --su: calc(-24 * var(--u)); z-index: 1; box-shadow: 0 0 0 3.5px var(--gioca), 0 14px 26px rgb(var(--notte) / .55); }
+[data-scena] .hand .card.blocked { filter: brightness(.7) saturate(.8); }
+
+[data-scena] .hand-status {
+  position: absolute; left: calc(var(--cx) - 230 * var(--u)); width: calc(460 * var(--u)); bottom: calc(var(--mano) + 4 * var(--u)); margin: 0; min-height: 0;
+  display: none; color: var(--chiaro); font-size: var(--f3); font-weight: 600; line-height: 1.2; text-shadow: 0 1px 4px rgb(var(--notte) / .8); text-wrap: balance;
+}
+[data-scena] .hand-status.dichiara { display: block; }
+[data-scena] #bidPanel:has(#bidConfirm:not([hidden])) ~ .hand-status { display: none; }
+[data-scena] .hand-status b { color: var(--numero); }
+[data-scena] .hand-status .mod-hint { display: inline; }
+[data-scena] .hand-status .cards-hint { display: none; }
+[data-scena] .hand-status .suit { color: #fff; }
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .hand { padding-left: var(--nl); }
+  [data-scena] .hand-status { bottom: auto; top: calc(var(--ty) + 74 * var(--u)); }
+  [data-scena] #bidPanel:not([hidden]) ~ .hand-status { top: calc(var(--bp) + 162 * var(--u)); }
+}
+
+/* --- quante prese: i gettoni grandi, al centro del panno --- */
+
+[data-scena] .bid-panel {
+  position: absolute; left: calc(var(--cx) - 290 * var(--u)); width: calc(580 * var(--u)); max-width: none; margin: 0; padding: 0; pointer-events: none;
+  display: flex; flex-flow: column; align-items: center; gap: calc(5.5 * var(--u)); background: none; border: 0; box-shadow: none; color: var(--chiaro);
+}
+[data-scena] .bid-panel > * { pointer-events: auto; }
+[data-scena] #bidPanel { top: calc(var(--T) + 155 * var(--u) + .15 * var(--E)); }
+[data-scena] #bidPanel .bid-copy, [data-scena] #bidPanel:has(#bidConfirm:not([hidden])) .bid-copy { display: contents; }
+[data-scena] .bid-title { order: 1; font-family: var(--display); font-weight: 400; font-size: max(17px, calc(24 * var(--u))); line-height: 1; color: var(--numero); text-shadow: 0 calc(2 * var(--u)) 0 rgb(var(--notte) / .5), 0 4px 12px rgb(var(--notte) / .6); }
+/* Le grazie sottili di Bodoni vogliono un alone scuro, non un'ombra netta. */
+[data-scena="circolo"] :is(.bid-title, .table-center) { font-weight: 800; text-shadow: 0 1px 2px rgb(var(--buio) / .9), 0 0 16px rgb(var(--buio) / .75), 0 0 4px rgb(var(--buio) / .5); }
+[data-scena] .bid-grid { order: 2; flex-wrap: nowrap; gap: calc(7 * var(--u)); }
+[data-scena] .bid-sub { order: 3; display: grid; place-content: start center; min-height: var(--riga); font-size: var(--f2); font-weight: 600; line-height: 1.25; color: var(--chiaro); text-align: center; text-shadow: 0 1px 4px rgb(var(--notte) / .8); text-wrap: balance; }
+[data-scena] .bid-panel { --riga: max(40px, calc(42 * var(--u))); }
+[data-scena] #bidPanel .bid-confirm { order: 3; min-height: var(--riga); padding: 0; margin: 0; border: 0; flex-wrap: nowrap; gap: calc(9 * var(--u)); }
+[data-scena] #bidPanel:has(#bidConfirm:not([hidden])) .bid-sub { display: none; }
+[data-scena] .bid-chosen { position: static; width: auto; height: auto; clip-path: none; overflow: visible; font-size: var(--f3); font-weight: 700; color: var(--chiaro); white-space: nowrap; text-shadow: 0 1px 4px rgb(var(--notte) / .8); }
+[data-scena] .bid-chosen b { font-family: inherit; font-size: inherit; color: var(--numero); }
+[data-scena] .bid-grid button {
+  width: max(38px, calc(48 * var(--u))); height: max(38px, calc(48 * var(--u))); padding: 0; border: 0; border-radius: 50%; font-family: var(--display); font-weight: 400; font-size: max(18px, calc(23 * var(--u))); line-height: 1; color: #1d2f66;
+  background: radial-gradient(circle at 35% 28%, #fff6c4, #ffd23f 46%, #f0a81c); box-shadow: 0 0 0 calc(3 * var(--u)) #fffdf6 inset, 0 calc(3 * var(--u)) 0 #b9790d, 0 7px 14px rgb(var(--notte) / .45);
+}
+[data-scena="circolo"] .bid-grid button { font-weight: 800; font-variation-settings: "opsz" 11; color: #2a160c; background: radial-gradient(circle at 35% 28%, #fff3c4, #f0c04a 50%, #b87f1d); box-shadow: 0 0 0 calc(2.5 * var(--u)) rgba(70, 36, 12, .5) inset, 0 calc(3 * var(--u)) 0 #6e4a14, 0 7px 14px rgba(0, 0, 0, .45); }
+[data-scena] .bid-grid button:hover:not(:disabled) { transform: translateY(-2px); }
+[data-scena] .bid-grid button.chosen { color: #fff; background: radial-gradient(circle at 35% 28%, #ff9a86, #ff5b47 48%, #d23a28); transform: translateY(calc(-3 * var(--u))) scale(1.12); box-shadow: 0 0 0 calc(3 * var(--u)) #fffdf6 inset, 0 calc(3 * var(--u)) 0 #8f2519, 0 9px 18px rgb(var(--notte) / .5); }
+[data-scena="circolo"] .bid-grid button.chosen { color: #fff; background: radial-gradient(circle at 35% 28%, #f08a7c, #c8332b 48%, #8f1d18); }
+/* Il numero vietato: un gettone vuoto con la barra di traverso (dritta, sul 2, sembrava un 8). */
+[data-scena] .bid-grid button.banned, [data-scena] .bid-grid button.banned.coach-target {
+  opacity: .8; color: #fff; text-decoration: none; box-shadow: 0 0 0 2px var(--chiaro) inset;
+  background: linear-gradient(to top right, transparent calc(50% - 1.6px), #ff8a78 calc(50% - 1.6px) calc(50% + 1.6px), transparent calc(50% + 1.6px)), rgb(var(--buio) / .5);
+}
+/* Alla mano guidata il numero da guardare ha una freccia sopra (22 px) e un anello intorno: si fa posto. */
+[data-scena] #bidPanel:has(.bid-grid .coach-target) .bid-grid { margin-top: 18px; }
+[data-scena] #bidPanel .bid-confirm .coach-target { margin: 0 7px; }
+/* I pulsanti sul panno. */
+[data-scena] .hand-area :is(.primary, .ghost).compact {
+  min-height: var(--riga); margin: 0; padding: 0 calc(18 * var(--u)); border: 0; border-radius: 999px; font-size: var(--f3); font-weight: 700; font-family: var(--testo); white-space: nowrap;
+  background: var(--sole); color: var(--sole-ink); box-shadow: 0 calc(3 * var(--u)) 0 var(--sole-giu), 0 7px 14px rgb(var(--notte) / .45);
+}
+[data-scena="circolo"] .hand-area .primary.compact { background: var(--vivo); color: var(--vivo-ink); box-shadow: 0 calc(3 * var(--u)) 0 var(--vivo-giu), 0 7px 14px rgba(0, 0, 0, .45); }
+[data-scena] .hand-area .ghost.compact { background: rgb(var(--buio) / .6); color: var(--chiaro); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--chiaro) 55%, transparent) inset; }
+[data-scena] .hand-area .compact:active:not(:disabled) { transform: translateY(2px); }
+/* Il Matto: la scelta sta sopra la mano, vicino al dito, e la presa resta tutta in vista. */
+[data-scena] .matto-panel {
+  left: calc(var(--cx) + 44 * var(--u)); bottom: calc(var(--nb) + 12 * var(--u)); transform: translateX(-50%); z-index: 3; width: max-content; flex-flow: row; gap: calc(12 * var(--u));
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(18 * var(--u)); border-radius: 999px; background: rgb(var(--buio) / .94); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--chiaro) 40%, transparent), 0 10px 24px rgb(var(--notte) / .6); pointer-events: auto;
+}
+[data-scena] .matto-panel .bid-title { font-size: max(14px, calc(17 * var(--u))); text-shadow: none; white-space: nowrap; }
+[data-scena] .matto-panel .bid-confirm { gap: calc(8 * var(--u)); padding: 0; flex-wrap: nowrap; }
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .bid-panel { left: calc(var(--nl) + 4px); width: calc(var(--W) - 8px); }
+  [data-scena] #bidPanel { top: var(--bp); gap: calc(10 * var(--u)); }
+  [data-scena] .bid-title { font-size: max(19px, calc(30 * var(--u))); }
+  [data-scena] .bid-grid { gap: 5px; }
+  [data-scena] .bid-grid button { --bt: min(calc(62 * var(--u)), calc((var(--W) - 16px) / 8 - 5px)); width: var(--bt); height: var(--bt); }
+  [data-scena] .matto-panel { left: 50%; width: max-content; max-width: calc(var(--W) - 12px); flex-flow: column; border-radius: 22px; padding: 12px 14px; }
+}
+/* In verticale su uno schermo poco alto, con due file di targhette: il pannello si stringe. */
+@container tavolo (max-aspect-ratio: 17/20) and (min-aspect-ratio: 3/5) {
+  :is(.con-5, .con-6) #bidPanel { --riga: calc(34 * var(--u)); gap: calc(6 * var(--u)); }
+  :is(.con-5, .con-6) #bidPanel .bid-title { font-size: calc(26 * var(--u)); }
+  :is(.con-5, .con-6) #bidPanel .bid-grid button { --bt: calc(52 * var(--u)); }
+  :is(.con-5, .con-6) #bidPanel:not([hidden]) ~ .hand-status { top: calc(var(--bp) + 128 * var(--u)); left: calc(var(--nl) + 6px); width: calc(var(--W) - 12px); font-size: var(--f2); }
+}
+/* In orizzontale, in un round col modificatore, sotto i numeri ci sono due righe: il conto e la
+   regola. Larghe quanto lo schermo, per stare ognuna su una riga. */
+@container tavolo (min-aspect-ratio: 17/20) {
+  [data-scena] #bidPanel:has(~ .hand-status .mod-hint) .bid-sub { width: calc(var(--W) - 12px); min-height: 0; }
+  [data-scena] #bidPanel ~ .hand-status:has(.mod-hint) { left: calc(var(--nl) + 6px); width: calc(var(--W) - 12px); bottom: calc(var(--mano) + 1 * var(--u)); font-size: var(--f2); }
+}
+
+/* --- i tasti tondi --- */
+
+[data-scena] .tondo {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--sole); color: var(--sole-ink); box-shadow: 0 3px 0 var(--sole-giu), 0 6px 12px rgb(var(--notte) / .45);
+}
+[data-scena="circolo"] .tondo { box-shadow: 0 0 0 1.5px #e0ad55 inset, 0 3px 8px rgba(0, 0, 0, .45); }
+.tondo svg { width: 22px; height: 22px; display: block; }
+[data-scena] .tondo:active { transform: translateY(2px); }
+[data-scena] :is(.tondi, .tondo.menu-tondo, .tondo.chiudi, .velo) { display: none; }
+
+/* --- il bagliore del tuo turno --- */
+[data-scena] .felt-glow {
+  inset: auto 0 0; height: calc(var(--mano) + 40 * var(--u)); border-radius: 0; box-shadow: none;
+  background: radial-gradient(60% 100% at 50% 100%, rgb(255 224 130 / .5), rgb(255 224 130 / 0));
+}
+
+/* --- le nuvolette --- */
+[data-scena] .bubble {
+  left: calc(var(--cx) + var(--sx) * var(--u)); top: calc(var(--T) + (var(--st) - 37) * var(--u)); transform: translateX(-50%);
+  background: #fffdf6; color: var(--targa-ink); font-family: var(--testo); font-size: var(--f3); border-radius: calc(14 * var(--u)); padding: calc(7 * var(--u)) calc(12 * var(--u)) calc(8 * var(--u)); line-height: 1.1;
+}
+[data-scena] .bubble::after { top: 0; background: #fffdf6; }
+[data-scena] .bubble.emoji { font-size: calc(26 * var(--u)); padding: calc(4 * var(--u)) calc(10 * var(--u)); }
+[data-scena] .bubble.mia { left: calc(var(--nl) + 14 * var(--u)); top: auto; bottom: calc(var(--mio) + 128 * var(--u)); transform: none; }
+[data-scena] .bubble.mia::after { top: 100%; left: calc(46 * var(--u)); }
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .bubble { left: clamp(calc(var(--nl) + 78px), calc(var(--cx) + var(--sxx) * var(--u)), calc(100cqw - var(--nr) - 78px)); top: calc(var(--T) + (var(--stt) - 38) * var(--u)); }
+  [data-scena] .bubble.mia { left: calc(var(--nl) + 14 * var(--u)); bottom: calc(var(--mio) + 108 * var(--u)); }
+}
+
+/* --- le carte --- */
+
+[data-scena] .card {
+  border: 0; padding: 0; border-radius: calc(var(--cw, 62px) * .1); background: var(--foglio); color: var(--nero); font-family: var(--display); font-weight: 400;
+  height: calc(var(--cw, 62px) * 1.46); box-shadow: 0 0 0 1px var(--filetto), 0 7px 14px rgb(var(--notte) / .42);
+}
+[data-scena="circolo"] .card { font-weight: 800; font-variation-settings: "opsz" 11; }
+[data-scena] .card.red { color: var(--rosso); }
+[data-scena] .card :is(.corner, .pip-big) { display: none; }
+[data-scena] .card .ix {
+  position: absolute; left: calc(var(--cw, 62px) * .07); top: calc(var(--cw, 62px) * .05); width: calc(var(--cw, 62px) * .3);
+  display: grid; justify-items: center; gap: calc(var(--cw, 62px) * .02); font-size: calc(var(--cw, 62px) * .35); line-height: .95;
+}
+[data-scena="circolo"] .card .ix { font-size: calc(var(--cw, 62px) * .37); }
+.card .ix b { font-weight: inherit; }
+.card .ix .su { width: calc(var(--cw, 62px) * .22); height: calc(var(--cw, 62px) * .22); }
+[data-scena] .card .pip { display: block; position: absolute; left: 55%; top: 60%; width: calc(var(--cw, 62px) * .62); transform: translate(-50%, -50%); }
+[data-scena] .card.court { overflow: hidden; }
+[data-scena] .card .busto { display: block; position: absolute; left: 15%; bottom: -7%; width: 92%; height: auto; }
+/* La carta del compito ha il sigillo sul bordo: il busto si ritaglia da solo. */
+[data-scena] .card.court.task { overflow: visible; }
+[data-scena] .card.court.task .busto { clip-path: inset(0 7% 5% 0); }
+.card[data-suit="H"] { --r1: #d2392f; --r2: #9f241e; --b1: #efe7da; --b2: #cdc2b2; --k1: #d99a3a; --k2: #b0741d; }
+.card[data-suit="D"] { --r1: #e58a1f; --r2: #b76410; --b1: #8a4b2a; --b2: #66341b; --k1: #7d4226; --k2: #5b2c17; }
+.card[data-suit="C"] { --r1: #1f7a63; --r2: #125443; --b1: #3a2c2a; --b2: #251a19; --k1: #3a2c2a; --k2: #251a19; }
+.card[data-suit="S"] { --r1: #35488f; --r2: #222f66; --b1: #b9b3ad; --b2: #938c86; --k1: #1f1b22; --k2: #100d12; }
+[data-scena="estate"] .card.back { background: repeating-linear-gradient(45deg, #ffc832 0 calc(var(--cw, 62px) * .09), #f4a51e calc(var(--cw, 62px) * .09) calc(var(--cw, 62px) * .18)); box-shadow: 0 0 0 calc(var(--cw, 62px) * .055) #fffdf6 inset, 0 0 0 1px var(--filetto), 0 7px 14px rgb(var(--notte) / .42); }
+[data-scena="circolo"] .card.back { background: repeating-linear-gradient(45deg, #a32a2a 0 calc(var(--cw, 62px) * .09), #7d1c1e calc(var(--cw, 62px) * .09) calc(var(--cw, 62px) * .18)); box-shadow: 0 0 0 calc(var(--cw, 62px) * .055) #fff5de inset, 0 0 0 1px var(--filetto), 0 7px 14px rgb(var(--notte) / .42); }
+/* Jolly, Fuga e Matto: il segno anche nell'angolo, che in mano e' quello che resta scoperto. */
+[data-scena] .card.special { color: var(--sp); }
+[data-scena] .card.special .corner:not(.br) { display: block; visibility: visible; position: absolute; left: calc(var(--cw, 62px) * .07); top: calc(var(--cw, 62px) * .07); }
+[data-scena] .card.special .corner svg { width: calc(var(--cw, 62px) * .28); height: calc(var(--cw, 62px) * .28); }
+[data-scena] .card.special .sp-face { inset: 30% 0 0; }
+[data-scena] .card.special .sp-face svg { width: calc(var(--cw, 62px) * .56); height: calc(var(--cw, 62px) * .56); filter: none; }
+[data-scena] .card.special .sp-name { font-family: var(--testo); letter-spacing: .04em; font-size: calc(var(--cw, 62px) * .15); }
+[data-scena] .last-trick-cards .card.winning { box-shadow: 0 0 0 3px #ffd23f, 0 7px 14px rgb(var(--notte) / .42); }
+
+/* Ori e carte antiche scrivono col loro carattere e la loro incisione; le figure intere tengono il
+   loro disegno, con il numero nell'angolo della cornice. */
+:root[data-cards="antiche"]:not([data-mode="office"]) :not(.deck-fan) > .card:not(.back) .ix,
+.deck-fan[data-cards="antiche"] > .card:not(.back) .ix { font-weight: 700; font-size: calc(var(--cw, 62px) * .34); }
+:root[data-cards="oro"]:not([data-mode="office"]) :not(.deck-fan) > .card:not(.back) .ix,
+.deck-fan[data-cards="oro"] > .card:not(.back) .ix { text-shadow: 0 1px 0 rgba(255, 246, 205, .75); }
+:root[data-cards="figure"]:not([data-mode="office"]) :not(.deck-fan) > .card.court .busto,
+.deck-fan[data-cards="figure"] > .card.court .busto { display: none; }
+:root[data-cards="figure"]:not([data-mode="office"]) :not(.deck-fan) > .card.court .ix,
+.deck-fan[data-cards="figure"] > .card.court .ix { display: none; }
+:root[data-cards="figure"]:not([data-mode="office"]) :not(.deck-fan) > .card.court .corner:not(.br),
+.deck-fan[data-cards="figure"] > .card.court .corner:not(.br) { display: block; position: absolute; left: calc(var(--cw, 62px) * .075); top: calc(var(--cw, 62px) * .055); }
+
+/* --- intorno al tavolo, su schermo grande: la barra e il punteggio nei colori dell'ambiente --- */
+
+[data-scena="estate"].at-table {
+  --bg: #132a63; --bg-deep: #0b1b45; --bg-soft: #10255a; --panel: #17326f; --panel-hi: #1d3d85; --panel-line: #2b4f9e; --panel-line-hi: #3862b8;
+  --ink: #fffaf0; --ink-soft: #d9e4ff; --ink-dim: #b9c9f0; --ink-faint: #9db1e0; --gold: #ffd84a; --gold-dim: #c79a2a; --gold-hi: #ffe58a; --brass-rgb: 255 216 74;
+  --gold-grad: linear-gradient(180deg, #ffe27a, #ffc832); --brass-button: linear-gradient(180deg, #ffe27a, #ffcf33 55%, #f0b31c); --gold-deep: #9a6a12;
+  --field-line: #7f9fe0; --plate: rgba(9, 24, 66, .82); --suit-red: #ff9c8c; --ok: #7fe3ae; --bad: #ff9184;
+}
+[data-scena="circolo"].at-table {
+  --bg: #2a100e; --bg-deep: #160706; --bg-soft: #241010; --panel: #321512; --panel-hi: #401d18; --panel-line: #5c2f25; --panel-line-hi: #76402f;
+  --ink: #fff6df; --ink-soft: #ecd8b8; --ink-dim: #d3b996; --ink-faint: #b99b7a; --field-line: #a87a58; --plate: rgba(28, 10, 8, .82);
+}
+[data-scena="estate"].at-table { --font: var(--testo); --font-display: var(--display); font-synthesis: none; word-spacing: .08em; }
+[data-scena="estate"].at-table :is(button, input) { word-spacing: inherit; }
+/* Outfit e' piu' largo e Caprasimo, in piccolo, si impasta: le tabelle dei punti restano leggere. */
+[data-scena="estate"].at-table .result-table th { letter-spacing: .05em; }
+[data-scena="estate"].at-table .result-table td:last-child { font-family: var(--testo); }
+[data-scena].at-table .topbar { background: var(--bg-deep); border-bottom-color: var(--panel-line); }
+[data-scena].at-table .topbar :is(.ghost, .line) { background: var(--panel); }
+[data-scena].at-table .menu-solo { display: block; } /* Personalizza, dal tavolo: l'ambiente si cambia guardandolo */
+[data-scena].at-table .overlay { background: rgb(var(--notte) / .8); }
+[data-scena].at-table .overlay .ghost:not(.active) { background: rgb(var(--notte) / .35); }
+[data-scena].at-table .sidebar { background: var(--bg); }
+/* Round, briscola e modificatore sono scritti sul tavolo: nella barra restano il tavolo e l'obiettivo. */
+[data-scena].at-table :is(#chipRound, #chipTrump, #chipMod) { display: none; }
+
+/* Un messaggio breve al tavolo scende dall'alto: in basso coprirebbe le carte. */
+[data-scena].at-table .toast { bottom: auto; top: calc(12px + var(--safe-top)); }
+
+/* --- telefono: il tavolo riempie lo schermo; menu, punteggio e chat sono tasti tondi --- */
+
+@media (max-width: 860px), (orientation: landscape) and (max-height: 520px) {
+  [data-scena].at-table body { padding: 0; }
+  [data-scena] .game:not(.tut) { grid-template-columns: minmax(0, 1fr); }
+  [data-scena] .table-area { --nt: var(--safe-top); --nr: var(--safe-right); --nb: var(--safe-bottom); --nl: var(--safe-left); }
+
+  /* La barra diventa un velo trasparente grande quanto il tavolo: le stesse misure, --u compresa. */
+  [data-scena].at-table .topbar { position: fixed; inset: 0; z-index: 45; display: block; padding: 0; border: 0; background: none; pointer-events: none; container: barra / size; }
+  [data-scena].at-table .topbar > * {
+    --nl: var(--safe-left); --nb: var(--safe-bottom); --nt: var(--safe-top);
+    --u: min(calc((100cqw - var(--safe-left) - var(--safe-right)) / 915), calc((100cqh - var(--safe-top) - var(--safe-bottom)) / 412));
+    pointer-events: auto;
+  }
+  [data-scena].at-table .brand { display: none; }
+  [data-scena].at-table .topbar-info { display: contents; }
+  [data-scena].at-table .topbar-info .chip:not(.goal) { display: none; }
+  [data-scena].at-table .menu-tondo { display: grid; position: absolute; left: calc(var(--nl) + 10px); top: calc(var(--nt) + 8px); }
+  [data-scena].at-table .topbar-actions {
+    position: absolute; left: calc(var(--nl) + 64px); top: calc(var(--nt) + 8px); display: none; flex-direction: column; gap: 0; min-width: 210px; margin: 0; padding: 6px;
+    border-radius: 16px; background: var(--targa); color: var(--targa-ink); box-shadow: 0 0 0 2px var(--bordo), 0 12px 30px rgb(var(--notte) / .55); animation: rise .16s ease-out;
+  }
+  [data-scena].at-table .topbar-actions.aperto { display: flex; }
+  [data-scena].at-table .topbar-actions .ghost { min-height: 44px; width: 100%; padding: 0 14px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: inherit; font-family: var(--testo); font-size: 15px; font-weight: 600; text-align: left; }
+  [data-scena].at-table .topbar-actions .ghost:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--bordo) 16%, transparent); }
+  [data-scena].at-table .topbar-actions .ghost + .ghost { border-top: 1px solid color-mix(in srgb, var(--targa-ink) 12%, transparent); border-radius: 0 0 10px 10px; }
+  [data-scena].at-table .lang :is(.l-it, .l-en) { color: color-mix(in srgb, var(--targa-ink) 72%, transparent); font-weight: 600; }
+  html[data-scena].at-table[lang="it"] .lang .l-it, html[data-scena].at-table[lang="en"] .lang .l-en { color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+  [data-scena] .menu-stanza { display: block; padding: 6px 14px 4px; font-size: 12px; font-weight: 600; opacity: .8; }
+
+  /* L'obiettivo della missione: un biglietto sul panno, a sinistra. */
+  [data-scena].at-table .chip.goal {
+    position: absolute; left: calc(var(--nl) + 10 * var(--u)); bottom: calc(var(--nb) + 131 * var(--u)); max-width: calc(184 * var(--u)); padding: calc(5 * var(--u)) calc(10 * var(--u));
+    border: 0; border-radius: calc(8 * var(--u)); background: var(--targa); color: var(--targa-ink); font-family: var(--testo); font-size: max(11px, calc(12.5 * var(--u))); font-weight: 700; line-height: 1.15;
+    white-space: normal; text-align: left; box-shadow: 0 0 0 1.5px var(--bordo), 0 4px 10px rgb(var(--notte) / .4);
+  }
+
+  [data-scena] .game:not(.tut) .tondi {
+    display: flex; flex-flow: row-reverse wrap-reverse; gap: 10px; width: 98px; position: absolute;
+    right: calc(var(--nr) + 10px); bottom: calc(var(--nb) + 10px);
+  }
+  #btnRoundChat { order: 1; }
+  #btnScores { order: 2; }
+  #btnRoundLast { order: 3; }
+
+  /* Punteggio e diario: un cassetto da destra. */
+  [data-scena] .game:not(.tut) .sidebar {
+    position: fixed; inset: 0 0 0 auto; z-index: 47; width: min(330px, 88vw); max-height: none; flex-direction: column; gap: .6rem; overflow-y: auto; border: 0;
+    padding: calc(.7rem + var(--safe-top)) calc(.7rem + var(--safe-right)) calc(.7rem + var(--safe-bottom)) .7rem;
+    transform: translateX(102%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; box-shadow: -10px 0 30px rgb(var(--notte) / .5);
+  }
+  [data-scena] .game.cassetto:not(.tut) .sidebar { transform: none; visibility: visible; transition-delay: 0s; }
+  [data-scena] .game:not(.tut) .velo { display: block; position: fixed; inset: 0; z-index: 46; background: rgb(var(--notte) / .55); opacity: 0; pointer-events: none; transition: opacity .22s; }
+  [data-scena] .game.cassetto:not(.tut) .velo { opacity: 1; pointer-events: auto; }
+  [data-scena] .game:not(.tut) .chiudi { display: grid; position: absolute; right: calc(.7rem + var(--safe-right)); top: calc(.6rem + var(--safe-top)); }
+  [data-scena] .sidebar .score-card { flex: none; padding: .7rem; }
+  [data-scena] .sidebar .score-card .eyebrow { min-height: 34px; display: flex; align-items: center; }
+  [data-scena] .sidebar .log-card { display: block; flex: none; min-width: 0; padding: .7rem; }
+  [data-scena] .sidebar .scores td { padding: .25rem 0; font-size: 14px; }
+  [data-scena] .sidebar :is(.last-trick-btn, .chat-btn) { display: none; }
+
+  /* I bonus della Scalata compaiono sul panno a destra, sopra i tasti. */
+  [data-scena] .bonus-stack { left: auto; right: calc(10px + var(--safe-right)); top: auto; bottom: calc(66px + var(--safe-bottom)); align-items: flex-end; }
+}
+@container tavolo (max-aspect-ratio: 17/20) {
+  [data-scena] .game:not(.tut) .tondi { width: auto; flex-wrap: nowrap; right: calc(var(--nr) + 10px); bottom: calc(var(--mano) + 6px); }
+}
+@media (max-width: 860px) and (max-aspect-ratio: 17/20) {
+  [data-scena] .bonus-stack { top: 58%; bottom: auto; }
+}
+@container barra (max-aspect-ratio: 17/20) {
+  [data-scena].at-table .topbar > * { --u: min(calc((100cqw - var(--safe-left) - var(--safe-right)) / 520), calc((100cqh - var(--safe-top) - var(--safe-bottom)) / 752)); }
+  [data-scena].at-table .chip.goal { left: auto; right: calc(var(--safe-right) + 8px); bottom: auto; top: calc(var(--nt) + 8px); max-width: calc(50cqw - 74px); }
+}
+
+/* Chi ha chiesto meno movimento: le carte compaiono e spariscono dov'e' il loro posto. */
+@media (prefers-reduced-motion: reduce) {
+  [data-scena] .trick .card { animation: fade .2s ease-out backwards; }
+  [data-scena] .trick .card.still, .tok i.nuovo, [data-scena] .basso.turn .tocca { animation: none; }
+  [data-scena] .trick .card.collect { animation: fade-out .2s ease-out var(--t0, 0ms) forwards; }
+  [data-scena] .game:not(.tut) :is(.sidebar, .velo) { transition: none; }
+}
+
+/* --- Personalizza: l'ambiente si sceglie guardandolo --- */
+
+.scene-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.scene-pick + .feel-note { margin-bottom: .6rem; }
+.scene-btn {
+  padding: 0; overflow: hidden; border: 1px solid var(--panel-line-hi); border-radius: var(--r-btn); background: var(--panel); color: var(--ink);
+  font-size: var(--fs-text); font-weight: 600; text-align: left; line-height: 1.2;
+}
+.scene-btn span { display: block; padding: .45rem .7rem .5rem; }
+.scene-btn:hover { border-color: var(--gold); }
+.scene-btn.active { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.mini { display: block; width: 100%; aspect-ratio: 915 / 412; }
+[data-scena] .style-preview { border: 0; background: var(--p4); overflow: hidden; }
+[data-scena] .preview-scene { display: block; position: absolute; inset: 0; }
+[data-scena] .preview-scene .mini { height: 100%; aspect-ratio: auto; }
+[data-scena] :is(.preview-cards, .preview-plate, .preview-note) { position: relative; }
+[data-scena] .preview-plate { align-items: flex-end; padding: 0 .9rem 0 .5rem; border: 0; border-radius: 13px; background: var(--targa); color: var(--targa-ink); font-family: var(--testo); box-shadow: 0 0 0 2px var(--bordo), 0 6px 14px rgb(var(--notte) / .45); }
+[data-scena="circolo"] .preview-plate { border-radius: 6px; }
+[data-scena] .preview-plate .avatar { width: 46px; height: auto; margin: -14px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+[data-scena] .preview-copy { align-self: center; padding: .3rem 0 .35rem; }
+[data-scena] .preview-title { color: inherit; opacity: .78; letter-spacing: 0; }
+/* I campioni dei tavoli, col colore che avranno nell'ambiente scelto. */
+[data-scena] #styleFelt .ghost::before { background: radial-gradient(80% 90% at 50% 30%, var(--p1), var(--p2) 40%, var(--p3) 75%, var(--p4)); }
+[data-scena="estate"] #styleFelt .ghost::before { box-shadow: 0 0 0 3px #fffaf0, 0 0 0 4.5px var(--mz), 0 0 0 1.5px var(--mb) inset; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .scene-pick { gap: .5rem; }
+  [data-scena] .style-sheet .style-preview { grid-row: 2 / span 7; }
 }

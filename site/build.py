@@ -37,6 +37,9 @@ SITE = ROOT / "site"
 APP = "--app" in sys.argv[1:]
 DIST = SITE / ("dist-app" if APP else "dist")
 
+#: Gli script della pagina che app.js trova gia' pronti, nell'ordine in cui si caricano.
+SCRIPTS = ("i18n.js", "feel.js", "volti.js", "scena.js")
+
 PEERJS_VERSION = "1.5.4"
 PEERJS_FILE = f"peerjs-{PEERJS_VERSION}.min.js"
 PEERJS_LOCAL = SITE / "vendor" / PEERJS_FILE
@@ -263,8 +266,8 @@ def transform_index(html: str, version: str) -> str:
         html = html.replace(before, after, 1)
 
     swap('href="/static/style.css"', f'href="style.css?v={version}"')
-    swap('<script src="/static/i18n.js"></script>', f'<script src="i18n.js?v={version}"></script>')
-    swap('<script src="/static/feel.js"></script>', f'<script src="feel.js?v={version}"></script>')
+    for name in SCRIPTS:
+        swap(f'<script src="/static/{name}"></script>', f'<script src="{name}?v={version}"></script>')
 
     # La descrizione del sorgente e quella condivisa devono restare la stessa.
     swap(
@@ -313,7 +316,7 @@ def version_imports(source: str, version: str) -> str:
 
 def main() -> None:
     modules = sorted((SITE / "js").glob("*.js"))
-    version = build_id([WEB / "index.html", WEB / "style.css", WEB / "app.js", WEB / "i18n.js", WEB / "feel.js", *modules])
+    version = build_id([WEB / name for name in ("index.html", "style.css", "app.js", *SCRIPTS)] + modules)
 
     if DIST.exists():
         shutil.rmtree(DIST)
@@ -322,10 +325,10 @@ def main() -> None:
     (DIST / "index.html").write_text(transform_index((WEB / "index.html").read_text(), version))
     (DIST / "style.css").write_text((WEB / "style.css").read_text() + EXTRA_CSS)
     shutil.copy2(WEB / "app.js", DIST / "app.js")
-    # Bodoni Moda e Titillium Web (licenza OFL, in licenze.html): solo da qui, mai da Google.
+    # I quattro caratteri (licenza OFL, in licenze.html): solo da qui, mai da Google.
     shutil.copytree(WEB / "fonts", DIST / "fonts")
-    shutil.copy2(WEB / "i18n.js", DIST / "i18n.js")
-    shutil.copy2(WEB / "feel.js", DIST / "feel.js")
+    for name in SCRIPTS:
+        shutil.copy2(WEB / name, DIST / name)
 
     for module in modules:
         (DIST / "js" / module.name).write_text(version_imports(module.read_text(), version))
